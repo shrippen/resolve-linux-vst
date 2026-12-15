@@ -137,29 +137,23 @@ bool findLast(const CodeImage &code, const char *text, uintptr_t from, uintptr_t
 
 } // namespace
 
-bool runningImage(CodeImage *image)
-{
-    *image = {};
-    // Das erste Objekt ist das Programm selbst.
-    dl_iterate_phdr(
-        [](dl_phdr_info *info, size_t, void *data) -> int {
-            auto *image = static_cast<CodeImage *>(data);
-            for (int i = 0; i < info->dlpi_phnum; ++i) {
-                const ElfW(Phdr) &ph = info->dlpi_phdr[i];
-                if (ph.p_type == PT_LOAD && (ph.p_flags & PF_X)) {
-                    image->addr = info->dlpi_addr + ph.p_vaddr;
-                    image->data = reinterpret_cast<const uint8_t *>(image->addr);
-                    image->size = ph.p_filesz;
-                    break;
-                }
-            }
-            return 1;
-        },
-        image);
-    return image->data != nullptr;
-}
-
 namespace {
+
+// Der ausführbare Teil eines geladenen Objekts.
+bool codeSegment(const dl_phdr_info *info, CodeImage *image)
+{
+    for (int i = 0; i < info->dlpi_phnum; ++i) {
+        const ElfW(Phdr) &ph = info->dlpi_phdr[i];
+        if (ph.p_type != PT_LOAD || !(ph.p_flags & PF_X)) {
+            continue;
+        }
+        image->addr = info->dlpi_addr + ph.p_vaddr;
+        image->data = reinterpret_cast<const uint8_t *>(image->addr);
+        image->size = ph.p_filesz;
+        return true;
+    }
+    return false;
+}
 
 struct LoadedQuery {
     const char *suffix;
@@ -175,6 +169,19 @@ bool endsWith(const char *text, const char *suffix)
 
 } // namespace
 
+bool runningImage(CodeImage *image)
+{
+    *image = {};
+    // Das erste Objekt ist das Programm selbst.
+    dl_iterate_phdr(
+        [](dl_phdr_info *info, size_t, void *data) -> int {
+            codeSegment(info, static_cast<CodeImage *>(data));
+            return 1;
+        },
+        image);
+    return image->data != nullptr;
+}
+
 bool loadedImage(const char *suffix, CodeImage *image)
 {
     *image = {};
@@ -182,20 +189,7 @@ bool loadedImage(const char *suffix, CodeImage *image)
     dl_iterate_phdr(
         [](dl_phdr_info *info, size_t, void *data) -> int {
             auto *q = static_cast<LoadedQuery *>(data);
-            if (!info->dlpi_name || !endsWith(info->dlpi_name, q->suffix)) {
-                return 0;
-            }
-            for (int i = 0; i < info->dlpi_phnum; ++i) {
-                const ElfW(Phdr) &ph = info->dlpi_phdr[i];
-                if (ph.p_type != PT_LOAD || !(ph.p_flags & PF_X)) {
-                    continue;
-                }
-                q->image->addr = info->dlpi_addr + ph.p_vaddr;
-                q->image->data = reinterpret_cast<const uint8_t *>(q->image->addr);
-                q->image->size = ph.p_filesz;
-                return 1;
-            }
-            return 0;
+            return info->dlpi_name && endsWith(info->dlpi_name, q->suffix) && codeSegment(info, q->image);
         },
         &query);
     return image->data != nullptr;

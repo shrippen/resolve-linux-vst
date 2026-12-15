@@ -14,6 +14,7 @@
 #include "editor_rect.h"
 #include "log.h"
 #include "plugin_conf.h"
+#include "process.h"
 #include "scale.h"
 
 namespace {
@@ -97,8 +98,7 @@ long nowMs()
 
 bool frameFixEnabled()
 {
-    const char *env = getenv("RESOLVE_LINUX_VST_FIX_FRAME");
-    return !env || strcmp(env, "0") != 0;
+    return !switchedOff("RESOLVE_LINUX_VST_FIX_FRAME");
 }
 
 void fixFrame(Instance *in)

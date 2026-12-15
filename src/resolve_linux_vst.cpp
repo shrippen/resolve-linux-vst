@@ -24,6 +24,7 @@
 #include "log.h"
 #include "patch.h"
 #include "sites.h"
+#include "utf8.h"
 #include "vst2.h"
 #include "wine_dpi.h"
 
@@ -38,22 +39,8 @@ std::string toUtf8(const wchar_t *w)
 {
     std::string out;
     for (; w && *w; ++w) {
-        uint32_t c = static_cast<uint32_t>(*w);
-        if (c < 0x80) {
-            out += char(c);
-        } else if (c < 0x800) {
-            out += char(0xC0 | (c >> 6));
-            out += char(0x80 | (c & 0x3F));
-        } else if (c < 0x10000) {
-            out += char(0xE0 | (c >> 12));
-            out += char(0x80 | ((c >> 6) & 0x3F));
-            out += char(0x80 | (c & 0x3F));
-        } else {
-            out += char(0xF0 | (c >> 18));
-            out += char(0x80 | ((c >> 12) & 0x3F));
-            out += char(0x80 | ((c >> 6) & 0x3F));
-            out += char(0x80 | (c & 0x3F));
-        }
+        char b[kUtf8Max];
+        out.append(b, encodeUtf8(static_cast<uint32_t>(*w), b));
     }
     return out;
 }

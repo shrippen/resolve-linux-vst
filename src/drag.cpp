@@ -15,7 +15,6 @@
 #include <dlfcn.h>
 
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 
 #include "drag_pos.h"
@@ -43,7 +42,7 @@ struct QtApi {
 const QtApi *loadQt()
 {
     static QtApi qt;
-    if (const char *env = getenv("RESOLVE_LINUX_VST_DRAG"); env && strcmp(env, "0") == 0) {
+    if (switchedOff("RESOLVE_LINUX_VST_DRAG")) {
         logMessage("Ziehen: Korrektur abgeschaltet (RESOLVE_LINUX_VST_DRAG=0)");
         return nullptr;
     }

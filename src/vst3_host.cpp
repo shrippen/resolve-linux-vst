@@ -7,6 +7,7 @@
 #include "vst3_host.h"
 
 #include "log.h"
+#include "utf8.h"
 
 #include <dlfcn.h>
 
@@ -27,27 +28,8 @@ std::string utf8(const char16 *s, size_t max)
             c = 0x10000 + ((c - 0xD800) << 10) + (s[1] - 0xDC00);
             ++s;
         }
-        char b[4];
-        size_t n;
-        if (c < 0x80) {
-            b[0] = char(c);
-            n = 1;
-        } else if (c < 0x800) {
-            b[0] = char(0xC0 | (c >> 6));
-            b[1] = char(0x80 | (c & 0x3F));
-            n = 2;
-        } else if (c < 0x10000) {
-            b[0] = char(0xE0 | (c >> 12));
-            b[1] = char(0x80 | ((c >> 6) & 0x3F));
-            b[2] = char(0x80 | (c & 0x3F));
-            n = 3;
-        } else {
-            b[0] = char(0xF0 | (c >> 18));
-            b[1] = char(0x80 | ((c >> 12) & 0x3F));
-            b[2] = char(0x80 | ((c >> 6) & 0x3F));
-            b[3] = char(0x80 | (c & 0x3F));
-            n = 4;
-        }
+        char b[kUtf8Max];
+        const size_t n = encodeUtf8(c, b);
         if (out.size() + n > max)
             break;
         out.append(b, n);

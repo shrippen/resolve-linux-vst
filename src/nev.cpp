@@ -27,7 +27,6 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 #include "log.h"
@@ -123,8 +122,7 @@ int openWith(OpenFunction f, const char *path, int flags, mode_t mode)
 
 __attribute__((constructor)) void init()
 {
-    const char *env = getenv("RESOLVE_LINUX_VST_NEV");
-    gActive = isResolveMain() && !(env && strcmp(env, "0") == 0);
+    gActive = isResolveMain() && !switchedOff("RESOLVE_LINUX_VST_NEV");
 }
 
 } // namespace
