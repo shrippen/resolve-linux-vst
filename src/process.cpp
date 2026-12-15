@@ -2,9 +2,11 @@
 // unabhängig von der Reihenfolge der Konstruktoren) und dann gemerkt.
 #include "process.h"
 
+#include <dlfcn.h>
 #include <limits.h>
 #include <unistd.h>
 
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -48,4 +50,21 @@ bool loadsLikeResolve()
 {
     const char *name = programName();
     return strcmp(name, kProgResolve) == 0 || strcmp(name, kProgScanner) == 0 || strcmp(name, kProgEditorTest) == 0;
+}
+
+std::string libraryDir()
+{
+    Dl_info info;
+    char real[PATH_MAX];
+    if (!dladdr(reinterpret_cast<void *>(&libraryDir), &info) || !info.dli_fname || !realpath(info.dli_fname, real)) {
+        return {};
+    }
+    const std::string path = real;
+    return path.substr(0, path.rfind('/'));
+}
+
+bool switchedOff(const char *variable)
+{
+    const char *value = getenv(variable);
+    return value && strcmp(value, "0") == 0;
 }

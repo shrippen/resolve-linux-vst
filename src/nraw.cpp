@@ -38,7 +38,6 @@ namespace {
 
 constexpr const char *kEnvMode = "RESOLVE_LINUX_VST_NRAW_DECODE";
 constexpr const char *kModeProbe = "probe";
-constexpr const char *kModeOff = "0";
 constexpr const char *kLibSuffix = "REDR3D-x64.so";
 
 DecodeFn gOriginal = nullptr;
@@ -50,10 +49,10 @@ enum class Mode { Off, Probe, Own };
 Mode mode()
 {
     static const Mode m = [] {
-        const char *env = getenv(kEnvMode);
-        if (!isResolveMain() || (env && strcmp(env, kModeOff) == 0)) {
+        if (!isResolveMain() || switchedOff(kEnvMode)) {
             return Mode::Off;
         }
+        const char *env = getenv(kEnvMode);
         return env && strcmp(env, kModeProbe) == 0 ? Mode::Probe : Mode::Own;
     }();
     return m;

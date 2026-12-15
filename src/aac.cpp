@@ -27,6 +27,7 @@
 
 #include "ffmpeg60.h"
 #include "log.h"
+#include "process.h"
 
 #define EXPORT extern "C" __attribute__((visibility("default"), used))
 
@@ -55,16 +56,6 @@ F realFunction(const char *name, bool *isFfmpeg60)
     return reinterpret_cast<F>(dlsym(RTLD_NEXT, name));
 }
 
-std::string ownDirectory()
-{
-    Dl_info info{};
-    if (!dladdr(reinterpret_cast<void *>(&ownDirectory), &info) || !info.dli_fname)
-        return {};
-    std::string path = info.dli_fname;
-    size_t slash = path.rfind('/');
-    return slash == std::string::npos ? std::string(".") : path.substr(0, slash);
-}
-
 } // namespace
 
 // Die zweite libavcodec, einmal geladen. RESOLVE_LINUX_VST_AAC: Pfad zur Bibliothek, 0 = aus.
@@ -73,15 +64,15 @@ void *aacLibrary()
     static void *handle = nullptr;
     static std::once_flag once;
     std::call_once(once, [] {
+        if (switchedOff("RESOLVE_LINUX_VST_AAC")) {
+            logMessage("AAC: abgeschaltet (RESOLVE_LINUX_VST_AAC=0)");
+            return;
+        }
         std::string path;
         if (const char *env = getenv("RESOLVE_LINUX_VST_AAC"); env && *env) {
-            if (strcmp(env, "0") == 0) {
-                logMessage("AAC: abgeschaltet (RESOLVE_LINUX_VST_AAC=0)");
-                return;
-            }
             path = env;
         } else {
-            path = ownDirectory() + "/ffmpeg-aac/libavcodec.so.60";
+            path = libraryDir() + "/ffmpeg-aac/libavcodec.so.60";
         }
         handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (handle)

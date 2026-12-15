@@ -214,25 +214,42 @@ void dataBand(Bits &dat, Bits &sgn, const uint8_t *g, size_t groups, int t, int3
     }
 }
 
+// Kopf eines Pakets: Längen seiner drei Teile in Byte.
+struct PacketHead {
+    size_t data = 0;
+    size_t counts = 0;
+    size_t signs = 0;
+
+    size_t size() const { return PKT_FIXED + data + counts + signs; }
+};
+
+// Liest den Kopf; false, wenn das Paket nicht in avail Bytes passt.
+bool packetHead(const uint8_t *q, size_t avail, PacketHead &head)
+{
+    if (avail < PKT_FIXED) {
+        return false;
+    }
+
+    const uint64_t hdr = be(q, PKT_HDR);
+    head.data = (hdr >> 35) & 0xfffff;
+    head.counts = (hdr >> 15) & 0xfffff;
+    head.signs = hdr & 0x7fff;
+    return head.size() <= avail;
+}
+
 // Paket k eines Precincts: GCLI je Band (Vorhersage src, Ergebnis in next), dann die Werte in vals.
 NrawResult decodePacket(const Layout &lay, const uint8_t *q, size_t avail, const int *gt, const Pred &src,
                         Pred &next, int32_t *vals)
 {
-    size_t used = 0;
-    NrawResult res = packetExtent(q, avail, used);
-    if (res != NrawResult::Ok) {
-        return res;
+    PacketHead head;
+    if (!packetHead(q, avail, head)) {
+        return NrawResult::Corrupt;
     }
 
-    uint64_t hdr = be(q, PKT_HDR);
-    size_t ld = (hdr >> 35) & 0xfffff;
-    size_t lc = (hdr >> 15) & 0xfffff;
-    size_t ls = hdr & 0x7fff;
-
     Bits sig(q + PKT_HDR, SIG_BYTES);
-    Bits cnt(q + PKT_FIXED, lc);
-    Bits dat(q + PKT_FIXED + lc, ld);
-    Bits sgn(q + PKT_FIXED + lc + ld, ls);
+    Bits cnt(q + PKT_FIXED, head.counts);
+    Bits dat(q + PKT_FIXED + head.counts, head.data);
+    Bits sgn(q + PKT_FIXED + head.counts + head.data, head.signs);
 
     next.g.assign(lay.totalGroups, 0);
     for (int b = 0; b < lay.bands; b++) {
@@ -323,16 +340,12 @@ void storePacket(const Frame &f, int k, size_t row, const int32_t *v, Scratch &s
 
 NrawResult packetExtent(const uint8_t *q, size_t avail, size_t &used)
 {
-    if (avail < PKT_FIXED) {
+    PacketHead head;
+    if (!packetHead(q, avail, head)) {
         return NrawResult::Corrupt;
     }
-
-    uint64_t hdr = be(q, PKT_HDR);
-    size_t ld = (hdr >> 35) & 0xfffff;
-    size_t lc = (hdr >> 15) & 0xfffff;
-    size_t ls = hdr & 0x7fff;
-    used = PKT_FIXED + ld + lc + ls;
-    return used > avail ? NrawResult::Corrupt : NrawResult::Ok;
+    used = head.size();
+    return NrawResult::Ok;
 }
 
 void gtliTable(const Frame &f, const Precinct *precs, size_t count, uint8_t *out)

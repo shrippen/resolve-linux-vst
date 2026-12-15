@@ -3,9 +3,7 @@
 // (oder das Programm) liegt. Fehlt sie oder die Karte, dekodiert die CPU; jeder Fehler der GPU
 // schaltet sie für den Prozess ab, im Kindprozess nach fork() ist sie von Anfang an aus.
 #include <dlfcn.h>
-#include <limits.h>
 #include <pthread.h>
-#include <stdlib.h>
 
 #include <algorithm>
 #include <atomic>
@@ -18,6 +16,7 @@
 #include "nraw_frame.h"
 #include "nraw_gpu.h"
 #include "nraw_pool.h"
+#include "process.h"
 
 namespace nraw {
 
@@ -41,26 +40,11 @@ void childAfterFork()
     gDead.store(true);
 }
 
-// Ordner dieser Bibliothek, bei einem Programm (Tests) der des Programms.
-std::string ownDir()
-{
-    Dl_info info;
-    if (!dladdr(reinterpret_cast<void *>(&childAfterFork), &info) || !info.dli_fname) {
-        return {};
-    }
-    char real[PATH_MAX];
-    if (!realpath(info.dli_fname, real)) {
-        return {};
-    }
-    std::string path = real;
-    return path.substr(0, path.rfind('/'));
-}
-
 void load()
 {
     pthread_atfork(nullptr, nullptr, childAfterFork);
 
-    std::string dir = ownDir();
+    std::string dir = libraryDir();
     if (dir.empty()) {
         return;
     }
