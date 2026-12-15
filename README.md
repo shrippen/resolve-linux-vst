@@ -58,7 +58,7 @@ Requirements: Linux on x86_64, DaVinci Resolve in `/opt/resolve` (otherwise set 
 Windows plug-ins, [Carla](https://kx.studio/Applications:Carla) for LV2 and CLAP,
 [FDK-AAC encoder plug-in](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) for AAC renders.
 
-Options: `install.sh --version 2.0.0`, `--prefix DIR`, `--uninstall`.
+Options: `install.sh --version 2.0.1`, `--prefix DIR`, `--uninstall`.
 
 <details>
 <summary>Build from source</summary>
@@ -212,7 +212,7 @@ RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
 | `RESOLVE_BIN` | Resolve executable (default `/opt/resolve/bin/resolve`) |
 | `VST_PATH`, `VST3_PATH` | Plug-in search paths, separated by `:` |
 | `RESOLVE_LINUX_VST_LINKS` | Link folder for Resolve (default `~/.local/share/resolve-linux-vst/vst`); must be empty or made by the launcher, which rebuilds it when the plug-ins change |
-| `RESOLVE_LINUX_VST_LIB` | Path of another `libresolve-linux-vst.so` for the launcher to load (default: the one next to it) |
+| `RESOLVE_LINUX_VST_LIB` | Path of another `libresolve-linux-vst.so` for the launcher to load (default: the installed or built one); the AAC decoder and the CUDA library are looked up next to it |
 | `RESOLVE_LINUX_VST_LOG` | Log file (default `~/.local/state/resolve-linux-vst/resolve-linux-vst.log`, `-` = stderr) |
 | `RESOLVE_LINUX_VST_EDITOR_SCALE` | Fixed editor scale (default: Resolve's window factor, `1` = off) |
 | `RESOLVE_LINUX_VST_CONTENT_SCALE` | Scale sent to plug-ins: `auto`, a number, `0` = do not send |
@@ -251,6 +251,9 @@ are; [How it works](docs/HOW-IT-WORKS.md#finding-the-hooks-again) explains how t
 
 ## Troubleshooting
 
+- **Mouse clicks land in the wrong place in Windows plug-ins:** yabridge 5.1.1 does not work with
+  Wine 9.22 or later; use Wine 9.21 until a fixed yabridge is out. With 9.21, iZotope editors
+  ignore the mouse on screens left of or above the main one.
 - **Log:** `~/.local/state/resolve-linux-vst/resolve-linux-vst.log` lists every plug-in load, editor size,
   Wine DPI change and codec hook.
 - **All plug-ins failed after starting Resolve without resolve-linux-vst:** quit Resolve,

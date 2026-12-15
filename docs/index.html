@@ -195,6 +195,32 @@
 <section class="section" id="changes">
   <h2 lang="en">Changes</h2><h2 lang="de">Änderungen</h2>
   <ol class="changelog">
+    <li class="release" id="v2.0.1">
+      <div class="release-head"><b class="release-version">2.0.1</b><time datetime="2026-12-15"><span lang="en">15 Dec 2026</span><span lang="de">15. Dez. 2026</span></time></div>
+      <div class="release-body">
+        <p class="release-lead"><span lang="en">Dual Screen works on scaled displays: effects, sounds and clips can be dragged from one Resolve window to the other.</span><span lang="de">Dual Screen geht auch auf skalierten Bildschirmen: Effekte, Töne und Clips lassen sich von einem Resolve-Fenster ins andere ziehen.</span></p>
+        <div class="flow">
+          <div class="flow-node"><b><span lang="en">Mouse on screen 2</span><span lang="de">Maus auf Bildschirm 2</span></b><span><span lang="en">pixel 8640, scale 3</span><span lang="de">Pixel 8640, Faktor 3</span></span></div>
+          <span class="flow-arrow" aria-hidden="true"></span>
+          <div class="flow-node"><b><span lang="en">Before: pixel 20160</span><span lang="de">Vorher: Pixel 20160</span></b><span><span lang="en">computed with screen 1, no window there</span><span lang="de">mit Bildschirm 1 gerechnet, dort ist kein Fenster</span></span></div>
+          <span class="flow-arrow" aria-hidden="true"></span>
+          <div class="flow-node done"><b><span lang="en">Now: pixel 8640</span><span lang="de">Jetzt: Pixel 8640</span></b><span><span lang="en">the window under the mouse takes the drop</span><span lang="de">das Fenster unter der Maus nimmt das Element an</span></span></div>
+        </div>
+        <div class="release-group" data-kind="improved"><h3><span lang="en">Improved</span><span lang="de">Verbessert</span></h3><ul>
+          <li><span lang="en"><code>resolve-linux-vst check</code> also tests the functions for the editor scale and for dragging. If one is missing after a Resolve update, the log says so; until now plug-in windows just had the wrong size.</span><span lang="de"><code>resolve-linux-vst check</code> prüft auch die Funktionen für die Editorgröße und das Ziehen. Fehlt eine nach einem Resolve-Update, steht es im Log; bisher hatten Plugin-Fenster dann nur die falsche Größe.</span></li>
+        </ul></div>
+        <div class="release-group" data-kind="fixed"><h3><span lang="en">Fixed</span><span lang="de">Behoben</span></h3><ul>
+          <li><span lang="en">Dragging between Resolve's windows on two scaled screens showed the forbidden cursor, because Resolve's Qt computed the mouse position with the wrong screen. <code>RESOLVE_LINUX_VST_DRAG=0</code> switches the correction off.</span><span lang="de">Beim Ziehen zwischen Resolves Fenstern auf zwei skalierten Bildschirmen erschien das Verbotszeichen, weil Resolves Qt die Mausposition mit dem falschen Bildschirm berechnete. <code>RESOLVE_LINUX_VST_DRAG=0</code> schaltet die Korrektur ab.</span></li>
+          <li><span lang="en">A damaged line in the file of previous Wine DPI values counted as 0, so the old value was not restored. It is now skipped and the current value is remembered.</span><span lang="de">Eine beschädigte Zeile in der Datei der alten Wine-DPI-Werte zählte als 0, der alte Wert kam dann nicht zurück. Sie wird jetzt übergangen und der aktuelle Wert neu gemerkt.</span></li>
+          <li><span lang="en">With Wine 9.22 or later, iZotope editors stayed small when Resolve started the first Wine session, because Wine took the lowered DPI as its base. The base is now set before the DPI changes.</span><span lang="de">Mit Wine ab 9.22 blieben iZotope-Fenster klein, wenn Resolve die erste Wine-Sitzung startete, weil Wine die abgesenkte DPI als Basis nahm. Die Basis steht jetzt fest, bevor sich die DPI ändert.</span></li>
+          <li><span lang="en">With <code>RESOLVE_LINUX_VST_LINKS</code> set to a folder of your own, the launcher deleted its contents on the first start. It now stops with a message if the folder is not empty and it did not create it. A folder it already uses is still rebuilt when the plug-ins change, so keep your own files out of it.</span><span lang="de">Zeigte <code>RESOLVE_LINUX_VST_LINKS</code> auf einen eigenen Ordner, löschte der Starter beim ersten Start dessen Inhalt. Jetzt bricht er mit einer Meldung ab, wenn der Ordner nicht leer ist und nicht von ihm stammt. Einen Ordner, den er schon benutzt, baut er bei geänderten Plugins weiter neu; eigene Dateien gehören nicht hinein.</span></li>
+        </ul></div>
+        <div class="release-group" data-kind="note"><h3><span lang="en">Note</span><span lang="de">Hinweis</span></h3><ul>
+          <li><span lang="en">Plug-in windows under Wine 9.22 or later also need a fix in yabridge: with yabridge 5.1.1, mouse clicks land in the wrong place. Until a fixed yabridge is out, stay with Wine 9.21. There, iZotope editors ignore the mouse on screens left of or above the main one.</span><span lang="de">Plugin-Fenster unter Wine ab 9.22 brauchen zusätzlich eine Korrektur in yabridge: Mit yabridge 5.1.1 landen Mausklicks an der falschen Stelle. Bis ein korrigiertes yabridge erscheint, bei Wine 9.21 bleiben. Dort reagieren iZotope-Fenster auf Bildschirmen links vom oder über dem Hauptbildschirm nicht auf die Maus.</span></li>
+        </ul></div>
+        <a class="release-notes" href="https://github.com/shrippen/resolve-linux-vst/compare/v2.0.0...v2.0.1"><span lang="en">All changes since 2.0.0 →</span><span lang="de">Alle Änderungen seit 2.0.0 →</span></a>
+      </div>
+    </li>
     <li class="release" id="v2.0.0">
       <div class="release-head"><b class="release-version">2.0.0</b><time datetime="2026-11-27"><span lang="en">27 Nov 2026</span><span lang="de">27. Nov. 2026</span></time></div>
       <div class="release-body">
@@ -239,6 +265,8 @@
         <a class="release-notes" href="https://github.com/shrippen/resolve-linux-vst/compare/v1.1.0...v1.1.1"><span lang="en">All changes since 1.1.0 →</span><span lang="de">Alle Änderungen seit 1.1.0 →</span></a>
       </div>
     </li>
+  </ol>
+  <details class="changelog-more"><summary><span lang="en">Older releases</span><span lang="de">Ältere Versionen</span></summary><ol class="changelog">
     <li class="release" id="v1.1.0">
       <div class="release-head"><b class="release-version">1.1.0</b><time datetime="2026-11-16"><span lang="en">16 Nov 2026</span><span lang="de">16. Nov. 2026</span></time></div>
       <div class="release-body">
@@ -266,8 +294,6 @@
         <a class="release-notes" href="https://github.com/shrippen/resolve-linux-vst/compare/v1.0.2...v1.1.0"><span lang="en">All changes since 1.0.2 →</span><span lang="de">Alle Änderungen seit 1.0.2 →</span></a>
       </div>
     </li>
-  </ol>
-  <details class="changelog-more"><summary><span lang="en">Older releases</span><span lang="de">Ältere Versionen</span></summary><ol class="changelog">
     <li class="release" id="v1.0.2">
       <div class="release-head"><b class="release-version">1.0.2</b><time datetime="2026-10-27"><span lang="en">27 Oct 2026</span><span lang="de">27. Okt. 2026</span></time></div>
       <div class="release-body">
@@ -323,7 +349,7 @@
         <a href="https://github.com/shrippen/resolve-linux-vst">GitHub</a><a href="https://github.com/shrippen/resolve-linux-vst/issues">Issues</a><a href="https://github.com/shrippen/resolve-linux-vst/releases">Releases</a><a href="https://github.com/shrippen/resolve-linux-vst/blob/main/docs/HOW-IT-WORKS.md">How it works</a></div>
     </nav>
   </div>
-  <div class="foot-meta"><p>MIT · shrippen · v2.0.0 · <span lang="en">not affiliated with Blackmagic Design</span><span lang="de">kein Projekt von Blackmagic Design</span></p></div>
+  <div class="foot-meta"><p>MIT · shrippen · v2.0.1 · <span lang="en">not affiliated with Blackmagic Design</span><span lang="de">kein Projekt von Blackmagic Design</span></p></div>
 </footer>
 
 </body>
