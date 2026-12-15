@@ -251,6 +251,9 @@ are; [How it works](docs/HOW-IT-WORKS.md#finding-the-hooks-again) explains how t
 
 ## Troubleshooting
 
+- **Mouse clicks land in the wrong place in Windows plug-ins:** yabridge 5.1.1 does not work with
+  Wine 9.22 or later; use Wine 9.21 until a fixed yabridge is out. With 9.21, iZotope editors
+  ignore the mouse on screens left of or above the main one.
 - **Log:** `~/.local/state/resolve-linux-vst/resolve-linux-vst.log` lists every plug-in load, editor size,
   Wine DPI change and codec hook.
 - **All plug-ins failed after starting Resolve without resolve-linux-vst:** quit Resolve,

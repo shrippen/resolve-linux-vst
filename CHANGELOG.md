@@ -16,7 +16,7 @@ Dual Screen works on scaled displays: effects, sounds and clips can be dragged f
 - Dragging between Resolve's windows on two scaled screens showed the forbidden cursor, because Resolve's Qt computed the mouse position with the wrong screen. `RESOLVE_LINUX_VST_DRAG=0` switches the correction off.
 - A damaged line in the file of previous Wine DPI values counted as 0, so the old value was not restored. It is now skipped and the current value is remembered.
 - With Wine 9.22 or later, iZotope editors stayed small when Resolve started the first Wine session, because Wine took the lowered DPI as its base. The base is now set before the DPI changes.
-- With `RESOLVE_LINUX_VST_LINKS` set to a folder of your own, the launcher deleted its contents when the plug-ins changed. It now stops with a message and leaves the folder alone.
+- With `RESOLVE_LINUX_VST_LINKS` set to a folder of your own, the launcher deleted its contents on the first start. It now stops with a message if the folder is not empty and it did not create it. A folder it already uses is still rebuilt when the plug-ins change, so keep your own files out of it.
 
 #### Note
 - Plug-in windows under Wine 9.22 or later also need a fix in yabridge: with yabridge 5.1.1, mouse clicks land in the wrong place. Until a fixed yabridge is out, stay with Wine 9.21. There, iZotope editors ignore the mouse on screens left of or above the main one.
@@ -34,7 +34,7 @@ Dual Screen geht auch auf skalierten Bildschirmen: Effekte, Töne und Clips lass
 - Beim Ziehen zwischen Resolves Fenstern auf zwei skalierten Bildschirmen erschien das Verbotszeichen, weil Resolves Qt die Mausposition mit dem falschen Bildschirm berechnete. `RESOLVE_LINUX_VST_DRAG=0` schaltet die Korrektur ab.
 - Eine beschädigte Zeile in der Datei der alten Wine-DPI-Werte zählte als 0, der alte Wert kam dann nicht zurück. Sie wird jetzt übergangen und der aktuelle Wert neu gemerkt.
 - Mit Wine ab 9.22 blieben iZotope-Fenster klein, wenn Resolve die erste Wine-Sitzung startete, weil Wine die abgesenkte DPI als Basis nahm. Die Basis steht jetzt fest, bevor sich die DPI ändert.
-- Zeigte `RESOLVE_LINUX_VST_LINKS` auf einen eigenen Ordner, löschte der Starter dessen Inhalt, sobald sich die Plugins änderten. Jetzt bricht er mit einer Meldung ab und lässt den Ordner unberührt.
+- Zeigte `RESOLVE_LINUX_VST_LINKS` auf einen eigenen Ordner, löschte der Starter beim ersten Start dessen Inhalt. Jetzt bricht er mit einer Meldung ab, wenn der Ordner nicht leer ist und nicht von ihm stammt. Einen Ordner, den er schon benutzt, baut er bei geänderten Plugins weiter neu; eigene Dateien gehören nicht hinein.
 
 #### Hinweis
 - Plugin-Fenster unter Wine ab 9.22 brauchen zusätzlich eine Korrektur in yabridge: Mit yabridge 5.1.1 landen Mausklicks an der falschen Stelle. Bis ein korrigiertes yabridge erscheint, bei Wine 9.21 bleiben. Dort reagieren iZotope-Fenster auf Bildschirmen links vom oder über dem Hauptbildschirm nicht auf die Maus.

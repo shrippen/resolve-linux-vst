@@ -1,4 +1,4 @@
-# Code-Audit resolve-linux-vst, 15.12.2026, Stand 9c2bb6c
+# Code-Audit resolve-linux-vst, 15.12.2026, Stand 9c2bb6c (`main` a705136 mit der Vorbereitung von 2.0.1)
 
 ## Urteil
 Das Repo ist gut wartbar und besser als beim letzten Audit. Die neun Funde von damals sind im Kern behoben, die größte Datei ist geschrumpft, und 14 Dateien sind dazugekommen, vor allem kleine Tests und getrennte Aufgaben. Die neue Korrektur für Wine (#69) hält sich an den Aufbau in `ARCHITECTURE.md` und hat einen Test. Am schwersten wiegt Fund 1: Der Starter löscht bei jeder Änderung einen ganzen Ordner, dessen Ort der Nutzer selbst einstellen kann, und kein Test deckt das ab. Das war schon vor 2.0.1 so. Es sollte vor dem Release entschieden werden, weil dabei eigene Dateien verloren gehen können.
