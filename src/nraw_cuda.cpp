@@ -2,11 +2,11 @@
 // per dlopen lädt (nraw_gpu.h). Nur die CUDA-Driver-API über libcuda.so.1 (dlopen), kein cudart:
 // Resolve lädt selbst eines.
 //
-//   Hauptbibliothek ─► nrawGpuApi ─► allocHost / bayer / decode ─► libcuda (dlsym) ─► PTX (eingebettet)
+//   Hauptbibliothek ─► nrawGpuApi ─► decode ─► libcuda (dlsym) ─► PTX (eingebettet)
 //
-// Stufe A (bayer): Ebenen hoch, Farbstufen, Bild runter. Stufe B (decode): Codestream und kleine
-// Tabellen hoch, Entropie (codes, gcli, coefs) füllt die Ebenen auf der Karte, dann dieselben
-// Farbstufen, Bild und Prüfwort runter. Ein Stream, eine Synchronisation.
+// decode: Codestream und kleine Tabellen hoch, Entropie (codes, gcli, coefs) füllt die Ebenen auf
+// der Karte, dann die Farbstufen (senkrechte Hebung, Star-Tetrix, Kennlinie), Bild und Prüfwort
+// runter. Ein Stream, eine Synchronisation.
 //
 // Eigener Kontext, nie der primäre: die Threads gehören Resolve. Jeder Aufruf schiebt ihn auf
 // den Kontextstapel des Threads und nimmt ihn am Ende wieder herunter. Kontext und Puffer
@@ -89,7 +89,7 @@ struct State {
     CUfunction fn[KERNELS] = {};
     CUevent ev[STAMPS] = {};
 
-    CUdeviceptr dPlanes = 0; // Upload, K2 darin wird verändert
+    CUdeviceptr dPlanes = 0; // Wavelet-Ebenen, von coefs gefüllt
     CUdeviceptr dP = 0;
     CUdeviceptr dR = 0;
     CUdeviceptr dS = 0;
@@ -101,7 +101,6 @@ struct State {
     std::vector<uint16_t> levels; // Stand auf der Karte
     void *hostBayer = nullptr;    // gepinnt
 
-    // Stufe B
     CUdeviceptr dStream = 0;      // Codestream
     CUdeviceptr dTables = 0;      // NrawGpuPrec[nprec], dann gtli[nprec * WGT]
     CUdeviceptr dCodes = 0;       // Zählcodes je Gruppe und Paket
@@ -279,7 +278,7 @@ bool devAlloc(CUdeviceptr &p, size_t bytes, const char *what)
 }
 
 // Puffer für die Bildgröße; bleiben stehen, solange die Größe gleich bleibt.
-bool ensureBuffers(State &s, const NrawGpuFrame &f)
+bool ensureBuffers(State &s, const NrawGpuStream &f)
 {
     size_t plane = size_t(f.nprec) * f.compw * sizeof(int32_t);
     size_t planes = PLANE_SETS * plane;
@@ -311,7 +310,7 @@ bool ensureBuffers(State &s, const NrawGpuFrame &f)
 }
 
 // Kennlinie hochladen, wenn sie sich geändert hat (Vergleich mit dem Stand auf der Karte).
-bool ensureLevels(State &s, const NrawGpuFrame &f)
+bool ensureLevels(State &s, const NrawGpuStream &f)
 {
     size_t bytes = size_t(f.levelCount) * sizeof(uint16_t);
     if (s.dLevels && s.levels.size() == f.levelCount && memcmp(s.levels.data(), f.levels, bytes) == 0) {
@@ -348,7 +347,7 @@ bool launch1d(State &s, Kernel k, unsigned gx, unsigned gy, unsigned gz, unsigne
 }
 
 // Senkrechte Hebung der drei Komponenten, Star-Tetrix, Kennlinie; die Ebenen liegen auf der Karte.
-bool runColor(State &s, const NrawGpuFrame &f)
+bool runColor(State &s, const NrawGpuStream &f)
 {
     int n = int(f.compw);
     int nprec = int(f.nprec);
@@ -388,12 +387,12 @@ float between(State &s, Stamp a, Stamp b)
     return ms;
 }
 
-// Bild (und bei Stufe B das Prüfwort) herunter, warten.
-bool download(State &s, size_t flagBytes)
+// Bild und Prüfwort herunter, warten.
+bool download(State &s)
 {
     CUresult r = s.d.toHost(s.hostBayer, s.dBayer, s.bayerBytes, s.stream);
-    if (r == CUDA_SUCCESS && flagBytes) {
-        r = s.d.toHost(s.hostFlag, s.dFlag, flagBytes, s.stream);
+    if (r == CUDA_SUCCESS) {
+        r = s.d.toHost(s.hostFlag, s.dFlag, sizeof(int), s.stream);
     }
     if (r != CUDA_SUCCESS) {
         return fail("cuMemcpyDtoHAsync", r);
@@ -404,29 +403,6 @@ bool download(State &s, size_t flagBytes)
     r = s.d.streamWait(s.stream);
     return r == CUDA_SUCCESS || fail("cuStreamSynchronize", r);
 }
-
-// Stufe A: Upload, Farbstufen, Download in einem Stream, eine Synchronisation am Ende.
-bool pipeline(State &s, const NrawGpuFrame &f)
-{
-    if (!stamp(s, T_START)) {
-        return false;
-    }
-    CUresult r = s.d.toDevice(s.dPlanes, f.planes, s.planesBytes, s.stream);
-    if (r != CUDA_SUCCESS) {
-        return fail("cuMemcpyHtoDAsync", r);
-    }
-    if (!stamp(s, T_UPLOADED) || !runColor(s, f) || !stamp(s, T_COMPUTED) || !download(s, 0)) {
-        return false;
-    }
-
-    s.times = NrawGpuTimes{};
-    s.times.upload = between(s, T_START, T_UPLOADED);
-    s.times.kernel = between(s, T_UPLOADED, T_COMPUTED);
-    s.times.download = between(s, T_COMPUTED, T_DOWNLOADED);
-    return true;
-}
-
-// ---- Stufe B -----------------------------------------------------------------------------------
 
 struct Counts {
     unsigned maxGroups;  // Gruppen des größten Pakets
@@ -474,7 +450,7 @@ bool hostAlloc(void *&p, size_t bytes, const char *what)
     return r == CUDA_SUCCESS || fail(what, r);
 }
 
-// Puffer der Stufe B: Strom wächst nur, Tabellen und Zwischenwerte folgen der Precinct-Zahl.
+// Puffer der Entropie: Strom wächst nur, Tabellen und Zwischenwerte folgen der Precinct-Zahl.
 bool ensureEntropy(State &s, const NrawGpuStream &f)
 {
     if (!s.dFlag && (!devAlloc(s.dFlag, sizeof(int), "cuMemAlloc") || !hostAlloc(reinterpret_cast<void *&>(s.hostFlag),
@@ -551,15 +527,15 @@ bool runEntropy(State &s, const NrawGpuStream &f)
            launch1d(s, K_COEFS, packets, 1, 1, CODES_BLOCK, unsigned(coefShared(f)), aF) && stamp(s, T_COEFS);
 }
 
-// Stufe B: Codestream hoch, Entropie, Farbstufen, Bild und Prüfwort runter.
-bool pipelineB(State &s, const NrawGpuStream &f, const NrawGpuFrame &dims)
+// Codestream hoch, Entropie, Farbstufen, Bild und Prüfwort runter.
+bool pipeline(State &s, const NrawGpuStream &f)
 {
     auto t0 = std::chrono::steady_clock::now();
     stageStream(s, f);
     float hostMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
-    if (!stamp(s, T_START) || !uploadStream(s, f) || !stamp(s, T_UPLOADED) || !runEntropy(s, f) || !runColor(s, dims) || !stamp(s, T_COMPUTED) ||
-        !download(s, sizeof(int))) {
+    if (!stamp(s, T_START) || !uploadStream(s, f) || !stamp(s, T_UPLOADED) || !runEntropy(s, f) || !runColor(s, f) || !stamp(s, T_COMPUTED) ||
+        !download(s)) {
         return false;
     }
 
@@ -575,55 +551,12 @@ bool pipelineB(State &s, const NrawGpuStream &f, const NrawGpuFrame &dims)
     return true;
 }
 
-void *allocHost(size_t bytes)
-{
-    if (!ready()) {
-        return nullptr;
-    }
-    Current cur;
-    void *p = nullptr;
-    CUresult r = gS.d.hostAlloc(&p, bytes);
-    if (r != CUDA_SUCCESS) {
-        fail("cuMemAllocHost", r);
-        return nullptr;
-    }
-    return p;
-}
-
-void freeHost(void *p)
-{
-    if (!p || !gReady.load() || gDead.load()) {
-        return; // bei totem Kontext lieber liegen lassen
-    }
-    Current cur;
-    gS.d.hostFree(p);
-}
-
-// Pinned-Bild in den Zielpuffer des Aufrufers.
+// Gepinntes Bild in den Zielpuffer des Aufrufers.
 void copyResult(State &s, size_t count, uint16_t *dst, NrawGpuCopy copy)
 {
     auto t0 = std::chrono::steady_clock::now();
     copy(static_cast<const uint16_t *>(s.hostBayer), dst, count);
     s.times.copy = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-}
-
-int bayer(const NrawGpuFrame *f, uint16_t *dst, NrawGpuCopy copy)
-{
-    if (!ready()) {
-        return NRAW_GPU_FAILED;
-    }
-    std::unique_lock<std::mutex> run(gRun, std::try_to_lock);
-    if (!run.owns_lock()) {
-        return NRAW_GPU_BUSY;
-    }
-
-    Current cur;
-    State &s = gS;
-    if (!ensureBuffers(s, *f) || !ensureLevels(s, *f) || !pipeline(s, *f)) {
-        return NRAW_GPU_FAILED;
-    }
-    copyResult(s, size_t(f->wf) * f->hf, dst, copy);
-    return NRAW_GPU_OK;
 }
 
 int decode(const NrawGpuStream *f, uint16_t *dst, NrawGpuCopy copy)
@@ -638,8 +571,7 @@ int decode(const NrawGpuStream *f, uint16_t *dst, NrawGpuCopy copy)
 
     Current cur;
     State &s = gS;
-    NrawGpuFrame dims{f->wf, f->hf, f->compw, f->nprec, nullptr, f->levels, f->levelCount};
-    if (!ensureBuffers(s, dims) || !ensureLevels(s, dims) || !ensureEntropy(s, *f) || !pipelineB(s, *f, dims)) {
+    if (!ensureBuffers(s, *f) || !ensureLevels(s, *f) || !ensureEntropy(s, *f) || !pipeline(s, *f)) {
         return NRAW_GPU_FAILED;
     }
     if (s.times.flags) {
@@ -658,9 +590,8 @@ size_t peek(int what, void *dst, size_t bytes)
     std::lock_guard<std::mutex> run(gRun);
     Current cur;
     State &s = gS;
-    CUdeviceptr from = what == NRAW_GPU_DUMP_CODES ? s.dCodes : (what == NRAW_GPU_DUMP_GCLI ? s.dGcli : s.dPlanes);
-    size_t have = what == NRAW_GPU_DUMP_PLANES ? s.planesBytes : s.codesBytes;
-    size_t n = std::min(bytes, have);
+    CUdeviceptr from = what == NRAW_GPU_DUMP_CODES ? s.dCodes : s.dGcli;
+    size_t n = std::min(bytes, s.codesBytes);
     if (!from || n == 0 || s.d.toHost(dst, from, n, s.stream) != CUDA_SUCCESS ||
         s.d.streamWait(s.stream) != CUDA_SUCCESS) {
         return 0;
@@ -678,7 +609,7 @@ void times(NrawGpuTimes *out)
     *out = gS.times;
 }
 
-const NrawGpuApi API = {NRAW_GPU_VERSION, allocHost, freeHost, bayer, error, times, decode, peek};
+const NrawGpuApi API = {NRAW_GPU_VERSION, error, times, decode, peek};
 
 } // namespace
 

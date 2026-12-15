@@ -99,14 +99,12 @@ void copyTask(size_t i, void *ctx)
     memcpy(job.dst + from, job.src + from, std::min(COPY_CHUNK, job.count - from) * sizeof(uint16_t));
 }
 
-// Die Pinned-Kopie in den Zielpuffer, auf allen Threads des Pools.
+// Die gepinnte Kopie in den Zielpuffer, auf allen Threads des Pools.
 void copyOut(const uint16_t *src, uint16_t *dst, size_t count)
 {
     CopyJob job{src, dst, count};
     parallelFor((count + COPY_CHUNK - 1) / COPY_CHUNK, copyTask, &job);
 }
-
-} // namespace
 
 bool gpuUsable()
 {
@@ -114,51 +112,17 @@ bool gpuUsable()
     return gApi && !gDead.load();
 }
 
-void *gpuAlloc(size_t bytes)
-{
-    if (!gpuUsable()) {
-        return nullptr;
-    }
-    void *p = gApi->allocHost(bytes);
-    if (!p) {
-        kill();
-    }
-    return p;
-}
+} // namespace
 
-void gpuFree(void *p)
-{
-    gApi->freeHost(p);
-}
-
-GpuRun gpuBayer(const Frame &f, const LevelTable &levels, uint16_t *bayer)
-{
-    if (!gpuUsable()) {
-        return GpuRun::Failed;
-    }
-
-    NrawGpuFrame g{uint32_t(f.h.wf), uint32_t(f.h.hf), uint32_t(f.compw), uint32_t(f.nprec),
-                   f.low[K0],        levels.values,    uint32_t(levels.maxIdx + 1)};
-    switch (gApi->bayer(&g, bayer, copyOut)) {
-    case NRAW_GPU_OK:
-        return GpuRun::Done;
-    case NRAW_GPU_BUSY:
-        return GpuRun::Busy;
-    default:
-        kill();
-        return GpuRun::Failed;
-    }
-}
-
-GpuRun gpuDecode(const Frame &f, const uint8_t *cs, const Precinct *precs, const LevelTable &levels, uint16_t *bayer,
-                 float scanMs)
+bool gpuDecode(const Frame &f, const uint8_t *cs, const Precinct *precs, const LevelTable &levels, uint16_t *bayer,
+               float scanMs)
 {
     if (!gpuUsable() || f.h.end > UINT32_MAX) {
-        return GpuRun::Failed;
+        return false;
     }
     for (size_t p = 0; p < f.nprec; p++) {
         if (!precs[p].plain) {
-            return GpuRun::Busy;
+            return false;
         }
     }
 
@@ -193,15 +157,12 @@ GpuRun gpuDecode(const Frame &f, const uint8_t *cs, const Precinct *precs, const
         }
     }
 
-    switch (gApi->decode(&s, bayer, copyOut)) {
-    case NRAW_GPU_OK:
-        return GpuRun::Done;
-    case NRAW_GPU_FAILED:
+    // BUSY und CHECK: das Bild bleibt der CPU, die GPU lebt weiter.
+    int status = gApi->decode(&s, bayer, copyOut);
+    if (status == NRAW_GPU_FAILED) {
         kill();
-        return GpuRun::Failed;
-    default:
-        return GpuRun::Busy;
     }
+    return status == NRAW_GPU_OK;
 }
 
 } // namespace nraw

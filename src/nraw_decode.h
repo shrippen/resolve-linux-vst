@@ -1,7 +1,8 @@
-// Decoder für Nikon N-RAW (TicoRAW, JPEG-XS-Variante), auf der GPU (nraw_gpu.h) oder der CPU.
-// Kennt weder Resolve noch RED; sein GPU-Teil schreibt ins Log (log.h), Tests bauen log.cpp mit.
-// Bitgenau gegen die Ausgabe von fastticolib geprüft (tests/nraw-test.cpp). Alles, was vom
-// geprüften Aufbau abweicht, ergibt Unsupported.
+// Decoder für Nikon N-RAW (TicoRAW, JPEG-XS-Variante): ein Bild ganz auf der GPU (nraw_gpu.h),
+// oder, wenn sie fehlt, besetzt ist oder das Bild ablehnt, ganz auf der CPU. Beide Wege geben
+// dasselbe Bild. Kennt weder Resolve noch RED; sein GPU-Teil schreibt ins Log (log.h), Tests
+// bauen log.cpp mit. Bitgenau gegen die Ausgabe von fastticolib geprüft (tests/nraw-test.cpp).
+// Alles, was vom geprüften Aufbau abweicht, ergibt Unsupported.
 #pragma once
 
 #include <cstddef>
@@ -21,10 +22,9 @@ enum class NrawResult {
     Corrupt,     // Längen oder Grenzen stimmen nicht
 };
 
-// Gpu: die Stufen nach der Entropie laufen auf der Grafikkarte, wenn die CUDA-Bibliothek
-// (nraw_gpu.h) geladen ist und lebt, sonst auf der CPU. Cpu erzwingt die CPU.
+// Gpu: das ganze Bild läuft auf der Grafikkarte, wenn die CUDA-Bibliothek (nraw_gpu.h) geladen
+// ist, lebt und das Bild annimmt, sonst ganz auf der CPU. Cpu erzwingt die CPU.
 enum class NrawBackend { Cpu, Gpu };
-
 
 // Codestream ab SOC (FF10). Ziel: Wf*Hf Werte (aus dem PIH), Bayer RGGB, uint16.
 NrawResult decodeNraw(const uint8_t *codestream, size_t size, const NrawCurve &curve, uint16_t *bayer,

@@ -8,8 +8,8 @@
 // den Rand werden gespiegelt wie die Fensterränder der CPU (ganzzahlige Symmetrie bleibt durch
 // die Hebung erhalten, darum genügt das Spiegeln beim Lesen).
 //
-// Stufe B setzt davor die Entropie auf der Karte: codes, gcli, coefs (nraw_cuda_entropy.cuh) füllen
-// die Ebenen, die Stufe A sonst hochlädt.
+// Davor läuft die Entropie auf der Karte: codes, gcli, coefs (nraw_cuda_entropy.cuh) füllen die
+// Ebenen.
 #include <stdint.h>
 
 #include "nraw_cuda_entropy.cuh"
