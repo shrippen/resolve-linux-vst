@@ -1,5 +1,5 @@
 /* Nur die Funktionen exportieren, die Resolve ersetzen soll: die leeren Rümpfe des
-   VST-Laders, Decodersuche und Schreiben bei FFmpeg und den Start von main (aac.cpp) und
+   VST-Laders, Decodersuche und Schreiben bei FFmpeg und den Start von main (aac*.cpp) und
    Dateizugriffe für NEV (nev.cpp) und Fenstergrößen von Plugins (x11.cpp) und
    Qts Filter beim Ziehen (drag.cpp). */
 {

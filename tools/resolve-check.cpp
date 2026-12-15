@@ -8,6 +8,7 @@
 // libFairlightPage.so und im VstScanner und die AAC-Stellen im Executable resolve (dieselbe
 // Mustersuche wie beim Start, src/sites.cpp). Was sich erst zur Laufzeit zeigt (Inhalt der
 // Codec-Tabelle), steht beim Start im Log. Exit-Code 1, wenn etwas fehlt.
+#include "../src/ffmpeg60.h"
 #include "../src/sites.h"
 
 #include <cstdarg>
@@ -78,8 +79,8 @@ void checkResolve(const std::string &path)
         printf("        anchors to search by hand (objdump -d -M intel --start-address=… %s):\n", path.c_str());
         hint(code, "'alac'", 0x616c6163);
         hint(code, "'flac'", 0x666c6163);
-        hint(code, "AV_CODEC_ID_ALAC", 0x15010);
-        hint(code, "AV_CODEC_ID_FLAC", 0x1500c);
+        hint(code, "AV_CODEC_ID_ALAC", kCodecAlac);
+        hint(code, "AV_CODEC_ID_FLAC", kCodecFlac);
         return;
     }
     using UL = unsigned long;
@@ -137,15 +138,15 @@ int main(int argc, char **argv)
     printf("%s/libs\n", dir.c_str());
     report(access((dir + "/libs/libavcodec.so.60").c_str(), F_OK) == 0, "libavcodec.so.60 (FFmpeg 6.x)");
 
-    // Ersetzte FFmpeg-Funktionen (aac.cpp): Resolve bzw. seine libavformat rufen sie über die
+    // Ersetzte FFmpeg-Funktionen (aac.cpp, aac_render.cpp): Resolve bzw. seine libavformat rufen sie über die
     // PLT, die Strukturen im Lader sind die von FFmpeg 6.x (Version 60).
     struct Import {
         const char *file, *name, *version, *purpose;
     } const imports[] = {
-        {"/bin/resolve", "avcodec_find_decoder", "LIBAVCODEC_60", "AAC import"},
-        {"/libs/libavformat.so.60", "avcodec_find_decoder", "LIBAVCODEC_60", "AAC import"},
-        {"/libs/libavformat.so.60", "av_parser_init", "LIBAVCODEC_60", "AAC import"},
-        {"/bin/resolve", "avformat_write_header", "LIBAVFORMAT_60", "AAC render"},
+        {"/bin/resolve", "avcodec_find_decoder", kAvcodecVersion, "AAC import"},
+        {"/libs/libavformat.so.60", "avcodec_find_decoder", kAvcodecVersion, "AAC import"},
+        {"/libs/libavformat.so.60", "av_parser_init", kAvcodecVersion, "AAC import"},
+        {"/bin/resolve", "avformat_write_header", kAvformatVersion, "AAC render"},
     };
     for (const auto &i : imports) {
         ElfFile elf((dir + i.file).c_str());

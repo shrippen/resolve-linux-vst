@@ -325,7 +325,7 @@ bool ElfFile::code(CodeImage *image) const
 }
 
 // Die Muster stammen aus Resolve 21.1.1 (Adressen dort in Klammern). Registerwahl und
-// Offsets gehören dazu: Die Ersatzstücke in aac.cpp (resolveVstSwitch, resolveVstCodec)
+// Offsets gehören dazu: Die Ersatzstücke in aac_mov.cpp (resolveVstSwitch, resolveVstCodec)
 // verlassen sich auf r12d = FourCC, rbx = Quelle, r13 = Tabelleneintrag, rax = AVCodecContext.
 bool findAacSites(const CodeImage &code, AacSites *s, std::string *error)
 {

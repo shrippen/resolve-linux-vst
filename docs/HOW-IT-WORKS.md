@@ -15,8 +15,8 @@ resolve / VstScanner ──► libresolve-linux-vst.so
                            ├─ before a yabridge plug-in       Wine DPI (wine_dpi.cpp)
                            ├─ category tables, LC_NUMERIC     scanner fixes (scanner.cpp)
                            ├─ avcodec_find_decoder, …         AAC decoder (aac.cpp)
-                           ├─ avformat_write_header           AAC render fix (aac.cpp)
-                           ├─ in-memory hooks in resolve      AAC in MP4/MOV (aac.cpp, sites.cpp)
+                           ├─ avformat_write_header           AAC render fix (aac_render.cpp)
+                           ├─ in-memory hooks in resolve      AAC in MP4/MOV (aac_mov.cpp, sites.cpp)
                            ├─ QBasicDrag::eventFilter         dragging between screens (drag.cpp)
                            ├─ open, stat, readdir, …          N-RAW as R3D (nev.cpp)
                            └─ fastticolib decode in REDR3D    N-RAW decoding (nraw.cpp)
@@ -297,7 +297,7 @@ matching, `check` prints the pattern and the addresses of the constants it hangs
 
 Look there with `objdump -d -M intel --start-address=… --stop-address=… /opt/resolve/bin/resolve`,
 adapt the patterns in `findAacSites` and, if registers changed, the replacement stubs
-`resolveVstSwitch` and `resolveVstCodec` in `src/aac.cpp`. The comments there and in `sites.cpp`
+`resolveVstSwitch` and `resolveVstCodec` in `src/aac_mov.cpp`. The comments there and in `sites.cpp`
 quote the instructions of 21.1.1. `make test` checks the search against synthetic code.
 
 The **N-RAW decode function** is the C wrapper fastticolib's decoder is called through
