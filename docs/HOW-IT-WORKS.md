@@ -124,8 +124,11 @@ value is remembered in `~/.local/state/resolve-linux-vst/wine-dpi-restore` and t
 `RESOLVE_LINUX_VST_WINE_RESTORE`; without it (Resolve started without the launcher) the DPI stays.
 
 **Base DPI.** Wine scales every window by base DPI / the DPI the plug-in process started with.
-The base is the DPI when the prefix's Wine session started (wineserver, `explorer.exe`); later
-changes reach only new processes. Measured with Wine 9.21 on Neoverb (factor 3.75, DPI 64): with
+The base belongs to the prefix's Wine session. Up to Wine 9.21 it is the DPI when the session
+started (wineserver, `explorer.exe`). From 9.22 on, Wine reads it with the first program that uses
+the display, and `wine reg` does not use it; so before changing the DPI the library runs
+`rundll32.exe user32.dll,GetDesktopWindow`, which opens no window but fixes the base. Later changes
+reach only new processes. Measured with Wine 9.21 on Neoverb (factor 3.75, DPI 64): with
 180 at session start it filled 75 % of its window, with 240 all of it. The base is the value
 before Resolve (from `wine-dpi-restore`, else the current one). When no session runs
 (`/tmp/.wine-<uid>/server-<dev>-<inode>/socket` missing) and the DPI differs from the base, the

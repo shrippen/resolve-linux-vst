@@ -22,6 +22,16 @@ constexpr const char *kFakeWine = "#!/bin/sh\n"
                                   "[ \"$2\" = query ] && echo 'LogPixels REG_DWORD 0xb4'\n"
                                   "exit 0\n";
 
+// Temporäre Dateien nach $TMPDIR, sonst ~/.cache, wie die anderen Tests (nie /tmp, das liegt im RAM).
+fs::path tempBase()
+{
+    if (const char *tmp = getenv("TMPDIR"); tmp && *tmp) {
+        return tmp;
+    }
+    const char *home = getenv("HOME");
+    return fs::path(home ? home : ".") / ".cache";
+}
+
 std::string readFile(const fs::path &path)
 {
     std::ostringstream text;
@@ -43,7 +53,8 @@ int restartAsEditorTest(const fs::path &work)
     setenv("XDG_STATE_HOME", work.c_str(), 1);
     setenv("XDG_CONFIG_HOME", work.c_str(), 1);
 
-    const int status = system((work / "editor-test").string().append(" ").append(work).c_str());
+    const std::string command = "'" + (work / "editor-test").string() + "' '" + work.string() + "'";
+    const int status = system(command.c_str());
     fs::remove_all(work);
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
@@ -71,8 +82,7 @@ int main(int argc, char **argv)
         return checkOrder(argv[1]);
     }
 
-    const char *tmp = getenv("TMPDIR");
-    std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/wine-hold-XXXXXX";
+    std::string dir = tempBase() / "wine-hold-XXXXXX";
     if (!mkdtemp(dir.data())) {
         perror("mkdtemp");
         return 1;

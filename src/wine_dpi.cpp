@@ -133,7 +133,8 @@ bool wineSessionRunning(const std::string &prefix)
 }
 
 // Wine-Vergrößerung: Wine vergrößert jedes Fenster mit Basis-DPI / DPI des Plugin-Prozesses.
-// Die Basis ist die DPI beim Start der Wine-Sitzung des Prefix (wineserver, explorer.exe);
+// Die Basis ist die DPI beim Start der Wine-Sitzung des Prefix (wineserver, explorer.exe), ab
+// Wine 9.22 die beim ersten Programm, das die Anzeige benutzt (fixWineBaseDpi legt sie fest);
 // spätere Änderungen sehen nur neue Prozesse. Gemessen mit Wine 9.21 an Neoverb (Faktor 3.75,
 // DPI 64): Ruhewert 180 → 180/64 (75 % des Fensters), Ruhewert 240 → 240/64 (voll).
 // Plugins ohne DPI und Inhaltsskalierung (iZotope) bekommen DPI = Basis / Faktor (wine-zoom),
