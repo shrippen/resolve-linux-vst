@@ -18,8 +18,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -94,28 +92,29 @@ std::string restoreFile()
 // kNoRestoreEntry.
 int rememberedWineDpi(const std::string &prefix)
 {
-    std::ifstream in(restoreFile());
-    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     bool unreadable;
-    const int dpi = findRestoreDpi(content, prefix, &unreadable);
-    if (unreadable) {
-        logMessage("Wine-DPI: Vorwert für %s in %s unlesbar, Zeile übergangen", prefix.c_str(), restoreFile().c_str());
-    }
-    return dpi;
+    return findRestoreDpi(readRestoreFile(restoreFile()), prefix, &unreadable);
 }
 
 // Merkt sich den Vorwert (Zeile "Prefix<Tab>DPI", kWineDpiUnset = war nicht gesetzt). Steht der
 // Prefix schon drin, bleibt der ältere Eintrag: Er ist der Wert vor Resolve.
 bool rememberWineDpi(const std::string &prefix, int previous)
 {
-    if (rememberedWineDpi(prefix) != kNoRestoreEntry) {
+    const std::string file = restoreFile();
+    const std::string content = readRestoreFile(file);
+    bool unreadable;
+    if (findRestoreDpi(content, prefix, &unreadable) != kNoRestoreEntry) {
         return true;
     }
-    const std::string file = restoreFile();
+    if (unreadable) {
+        logMessage("Wine-DPI: Vorwert für %s in %s unlesbar, merke %d neu", prefix.c_str(), file.c_str(), previous);
+    }
+
     FILE *f = file.empty() ? nullptr : fopen(file.c_str(), "a");
-    if (!f)
+    if (!f) {
         return false;
-    bool ok = fprintf(f, "%s\t%d\n", prefix.c_str(), previous) > 0;
+    }
+    const bool ok = fputs(restoreLineFor(content, prefix, previous).c_str(), f) >= 0;
     return fclose(f) == 0 && ok;
 }
 

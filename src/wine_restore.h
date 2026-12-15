@@ -1,5 +1,5 @@
 // Wine-DPI zurücksetzen: Auswertung der Datei mit den Vorwerten ("Prefix<Tab>DPI" je Zeile,
-// geschrieben von wine_dpi.cpp), rein gerechnet ohne Wine und Dateisystem. Das Zurücksetzen
+// geschrieben von wine_dpi.cpp), ohne Wine. Das Zurücksetzen
 // selbst übergibt der Aufrufer als Funktion; tools/wine-dpi-restore.cpp ruft Wine auf,
 // tests/wine-restore-test.cpp zählt nur. Das Lesen nutzt auch wine_dpi.cpp. Eigene
 // Datei, damit der Test sie ohne Wine baut.
@@ -7,6 +7,7 @@
 
 #include <cerrno>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
 #include <sstream>
 #include <string>
@@ -50,6 +51,23 @@ inline bool parseDpiText(const std::string &text, int *dpi)
     }
     *dpi = int(value);
     return true;
+}
+
+// Inhalt der Datei, leer, wenn sie fehlt oder sich nicht lesen lässt (z. B. ein Ordner).
+inline std::string readRestoreFile(const std::string &path)
+{
+    std::ifstream in(path);
+    std::ostringstream content;
+    content << in.rdbuf(); // fängt Lesefehler ab, anders als istreambuf_iterator
+    return content.str();
+}
+
+// Was an den Inhalt anzuhängen ist, um den Vorwert zu merken. Fehlt dort das letzte
+// Zeilenende (abgebrochen geschrieben), kommt es davor.
+inline std::string restoreLineFor(const std::string &content, const std::string &prefix, int dpi)
+{
+    const bool open = !content.empty() && content.back() != '\n';
+    return (open ? "\n" : "") + prefix + '\t' + std::to_string(dpi) + '\n';
 }
 
 // Gemerkter Vorwert des Prefix in der Datei, sonst kNoRestoreEntry. Eine Zeile mit unlesbarem

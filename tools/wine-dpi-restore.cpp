@@ -16,7 +16,6 @@
 
 #include <cstdio>
 #include <fstream>
-#include <sstream>
 #include <string>
 
 namespace {
@@ -57,12 +56,7 @@ int main(int argc, char **argv)
     }
     const std::string file = argv[1];
 
-    std::ifstream in(file);
-    std::stringstream content;
-    content << in.rdbuf();
-    const std::string keep = linesToKeep(content.str(), resetOne);
-    in.close();
-
+    const std::string keep = linesToKeep(readRestoreFile(file), resetOne);
     if (keep.empty()) {
         remove(file.c_str());
         return 0;

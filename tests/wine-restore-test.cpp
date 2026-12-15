@@ -35,6 +35,19 @@ void testParse()
     expect(!parseDpiText("12abc", &dpi), "Rest scheitert");
 }
 
+void testRead()
+{
+    expect(readRestoreFile("/gibt/es/nicht").empty(), "fehlende Datei: leer");
+    expect(readRestoreFile("/").empty(), "Ordner statt Datei: leer, kein Absturz");
+}
+
+void testAppend()
+{
+    expect(restoreLineFor("", "/a", 120) == "/a\t120\n", "Anhängen an leere Datei");
+    expect(restoreLineFor("/b\t96\n", "/a", kWineDpiUnset) == "/a\t-1\n", "Anhängen nach ganzer Zeile");
+    expect(restoreLineFor("/a\tabc", "/a", 120) == "\n/a\t120\n", "Anhängen nach abgebrochener Zeile");
+}
+
 void testFind()
 {
     bool bad = true;
@@ -79,6 +92,8 @@ int main()
     testSplit();
     testParse();
     testFind();
+    testRead();
+    testAppend();
 
     printf("%s\n", failures ? "FEHLGESCHLAGEN" : "alles ok");
     return failures ? 1 : 0;
