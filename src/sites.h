@@ -1,6 +1,6 @@
 // Stellen in Resolve, die der Lader im Speicher anpasst, gesucht über Byte-Muster statt über
 // feste Adressen: Nach einem Update von Resolve liegen sie woanders, der Code drumherum bleibt
-// meist gleich. Dieselbe Suche läuft beim Start in Resolve (aac.cpp) und offline im Werkzeug
+// meist gleich. Dieselbe Suche läuft beim Start in Resolve (aac_mov.cpp) und offline im Werkzeug
 // resolve-check (tools/resolve-check.cpp, `resolve-linux-vst check`), das ohne Resolve zu starten
 // meldet, ob alle Stellen noch passen.
 #pragma once
@@ -46,7 +46,7 @@ private:
     size_t size_ = 0;
 };
 
-// AAC in MP4/MOV (aac.cpp): Weiche des QuickTime-Lesers, Öffnen des FFmpeg-Decoders und
+// AAC in MP4/MOV (aac_mov.cpp): Weiche des QuickTime-Lesers, Öffnen des FFmpeg-Decoders und
 // die Tabelle FourCC → AVCodecID.
 struct AacSites {
     uintptr_t switchAt = 0;      // 14 Byte: cmp r12d, 'alac'; setne cl; or cl, al; jne verwerfen

@@ -1,0 +1,41 @@
+// Alles, was an Resolves FFmpeg 6.0 hängt: Versionsnamen, Codec-Nummern und Offsets in seinen
+// Strukturen (ohne FFmpeg-Header, weil Resolve keine mitliefert). Bringt Resolve ein anderes
+// FFmpeg, ist das hier nachzuziehen; resolve-check prüft die Versionen und zwei der Nummern.
+#pragma once
+
+#include <cstddef>
+
+// Symbolversionen von libavcodec und libavformat
+constexpr const char *kAvcodecVersion = "LIBAVCODEC_60";
+constexpr const char *kAvformatVersion = "LIBAVFORMAT_60";
+
+// enum AVCodecID (libavcodec/codec_id.h)
+constexpr int kCodecMp3 = 0x15001;
+constexpr int kCodecAac = 0x15002;
+constexpr int kCodecAc3 = 0x15003;
+constexpr int kCodecFlac = 0x1500c;
+constexpr int kCodecAlac = 0x15010;
+constexpr int kCodecAacLatm = 0x15031;
+constexpr int kInputPadding = 64; // AV_INPUT_BUFFER_PADDING_SIZE
+
+// AVCodecContext in FFmpeg 6.0
+constexpr size_t kContextFlags2 = 0x50;
+constexpr size_t kContextExtradata = 0x58;
+constexpr size_t kContextExtradataSize = 0x60;
+constexpr int kFlag2SkipManual = 1 << 29; // AV_CODEC_FLAG2_SKIP_MANUAL
+
+// AVFormatContext, AVStream, AVCodecParameters in FFmpeg 6.0 (libavformat 60)
+constexpr size_t kFormatNbStreams = 0x2c;
+constexpr size_t kFormatStreams = 0x30;
+constexpr size_t kStreamCodecpar = 0x10;
+constexpr size_t kParType = 0x00;
+constexpr size_t kParCodecId = 0x04;
+constexpr size_t kParExtradata = 0x10;
+constexpr size_t kParExtradataSize = 0x18;
+constexpr size_t kParProfile = 0x30;
+constexpr size_t kParChannels = 0x70; // veraltet, Ersatz für ch_layout
+constexpr size_t kParSampleRate = 0x74;
+constexpr size_t kParChLayoutChannels = 0x94;
+constexpr int kMediaAudio = 1;
+constexpr int kProfileUnknown = -99;
+constexpr int kProfileAacLow = 1;
