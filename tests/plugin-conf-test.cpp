@@ -2,6 +2,7 @@
 // pluginSetting, mit eigener Konfigurationsdatei in einem temporären Ordner (XDG_CONFIG_HOME).
 // Läuft ohne Resolve und ohne Wine (make test).
 #include "../src/plugin_conf.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -12,14 +13,6 @@
 namespace {
 
 namespace fs = std::filesystem;
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 constexpr const char *kConfDir = "resolve-linux-vst";
 constexpr const char *kConfFile = "plugins.conf";

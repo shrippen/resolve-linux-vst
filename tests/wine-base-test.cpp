@@ -3,6 +3,7 @@
 // Fehler aus PR #11 ab: Die Basis muss der Wert vor Resolve bleiben, nicht der zuletzt gesetzte,
 // sonst sinkt die DPI mit jeder Sitzung. Läuft ohne Resolve (make test).
 #include "../src/wine_base.h"
+#include "expect.h"
 
 #include <cmath>
 #include <cstdio>
@@ -10,14 +11,6 @@
 #include <string>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 constexpr int kRest = 180;  // Ruhewert vor Resolve
 constexpr int kZoomed = 48; // von einem Plugin gesetzt (wine-zoom)

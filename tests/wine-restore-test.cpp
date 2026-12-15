@@ -1,20 +1,13 @@
 // Test der Auswertung der Vorwert-Datei (src/wine_restore.h): welche Zeilen nach dem
 // Zurücksetzen bleiben. Läuft ohne Wine (make test).
 #include "../src/wine_restore.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <string>
 #include <vector>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 void testSplit()
 {

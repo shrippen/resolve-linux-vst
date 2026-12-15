@@ -2,18 +2,11 @@
 // Die Erwartungen sind die Werte, die der Code vor dem Auslagern lieferte. Läuft ohne Resolve
 // (make test).
 #include "../src/editor_rect.h"
+#include "expect.h"
 
 #include <cstdio>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 bool same(const ERect &r, int top, int left, int bottom, int right)
 {

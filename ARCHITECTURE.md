@@ -115,7 +115,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | A change to N-RAW decoding (format, GPU) | `src/nraw_*`, `src/nraw_cuda.*`, `tests/nraw-test.cpp`, `tests/nraw-guard-test.cpp` |
 | A new launcher command | `resolve-linux-vst`, README |
 | A new setting per plug-in (`plugins.conf`) | `src/plugin_conf.cpp` (built-in defaults there too), README |
-| Logic that can run without Resolve | Its own function, with a test in `tests/` and a line in `make test` |
+| Logic that can run without Resolve | Its own function, with a test in `tests/` and its name in `TESTS` in the `Makefile` |
 | A release | `RELEASE.md`, `CHANGELOG.md`, landing page |
 
 ## Known deviations
