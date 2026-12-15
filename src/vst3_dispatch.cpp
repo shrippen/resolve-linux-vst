@@ -4,6 +4,7 @@
 
 #include "vst3_adapter.h"
 #include "vst3_params.h"
+#include "vst3_state.h"
 
 #include "log.h"
 
@@ -13,8 +14,6 @@
 namespace vst3 {
 
 namespace {
-
-constexpr int32_t kChunkMagic = 0x52335653; // 'R3VS'
 
 // effGetPlugCategory: VST2-Kategorie aus den Unterkategorien der VST3-Klasse.
 long plugCategory(const std::string &s)
@@ -106,16 +105,8 @@ long Adapter::getChunk(void **out)
     component->getState(comp);
     if (controller)
         controller->getState(ctrl);
-    auto put = [this](int32_t v) {
-        chunk.insert(chunk.end(), reinterpret_cast<char *>(&v), reinterpret_cast<char *>(&v) + 4);
-    };
     chunk.clear();
-    put(kChunkMagic);
-    put(1);
-    put(int32_t(comp->data().size()));
-    chunk.insert(chunk.end(), comp->data().begin(), comp->data().end());
-    put(int32_t(ctrl->data().size()));
-    chunk.insert(chunk.end(), ctrl->data().begin(), ctrl->data().end());
+    packState(chunk, comp->data(), ctrl->data());
     comp->release();
     ctrl->release();
     *out = chunk.data();
@@ -124,25 +115,17 @@ long Adapter::getChunk(void **out)
 
 long Adapter::setChunk(const char *data, long size)
 {
-    auto get = [&](long pos, int32_t &v) {
-        if (pos + 4 > size)
-            return false;
-        memcpy(&v, data + pos, 4);
-        return true;
-    };
-    int32_t magic, version, compSize, ctrlSize;
-    if (!get(0, magic) || magic != kChunkMagic || !get(4, version) || !get(8, compSize) || compSize < 0
-        || 12 + long(compSize) + 4 > size || !get(12 + compSize, ctrlSize) || ctrlSize < 0
-        || 16 + long(compSize) + ctrlSize > size) {
+    StateParts parts;
+    if (!unpackState(data, size, &parts)) {
         logMessage("VST3 %s: unbekannter Chunk (%ld Bytes)", info.name.c_str(), size);
         return 0;
     }
-    auto *comp = new MemoryStream(data + 12, size_t(compSize));
+    auto *comp = new MemoryStream(parts.comp, parts.compSize);
     component->setState(comp);
     if (controller) {
         comp->seek(0, IBStream::kIBSeekSet, nullptr);
         controller->setComponentState(comp);
-        auto *ctrl = new MemoryStream(data + 16 + compSize, size_t(ctrlSize));
+        auto *ctrl = new MemoryStream(parts.ctrl, parts.ctrlSize);
         controller->setState(ctrl);
         ctrl->release();
         refreshValues();
