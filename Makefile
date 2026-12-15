@@ -32,13 +32,15 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test scale-test
 # Mit privaten Prüfdaten, nicht in `make test`.
 LOCAL_TESTS := nraw-test
 
 EXTRA_process-test := src/process.cpp
 # Ohne weggelassene Kopien, damit ein Zeiger in eine Kopie auffällt.
 FLAGS_process-test := -fno-elide-constructors
+EXTRA_scale-test := src/scale.cpp src/process.cpp src/log.cpp
+LIBS_scale-test := -ldl
 EXTRA_sites-test := src/sites.cpp
 EXTRA_patch-test := src/patch.cpp src/log.cpp src/sites.cpp
 EXTRA_plugin-conf-test := src/plugin_conf.cpp
@@ -118,13 +120,13 @@ $(BUILD)/nraw-test: $(CUDA_TARGET)
 nraw-test: $(BUILD)/nraw-test
 	$(BUILD)/nraw-test
 
-# Ein Aufruf je Test; process-test läuft zusätzlich unter den Namen, nach denen Resolve fragt.
+# Ein Aufruf je Test; process-test und scale-test laufen zusätzlich unter den Namen, nach denen Resolve fragt.
 define NEWLINE
 
 
 endef
 RUN_NAMES := resolve VstScanner editor-test
-run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test,$(1)),@mkdir -p $(BUILD)/process-names$(NEWLINE)for name in $(RUN_NAMES); do cp $(BUILD)/process-test $(BUILD)/process-names/$$name && $(BUILD)/process-names/$$name || exit 1; done$(NEWLINE))
+run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test scale-test,$(1)),@mkdir -p $(BUILD)/process-names$(NEWLINE)for name in $(RUN_NAMES); do cp $(BUILD)/$(1) $(BUILD)/process-names/$$name && $(BUILD)/process-names/$$name || exit 1; done$(NEWLINE))
 
 test: $(addprefix $(BUILD)/,$(TESTS))
 	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh

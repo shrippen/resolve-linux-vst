@@ -1,15 +1,53 @@
 #include "scale.h"
 
-#include <dlfcn.h>
-
 #include <cstdlib>
+#include <cstring>
+
+#include "log.h"
+#include "process.h"
+#include "sites.h"
 
 namespace {
 
-template<typename T>
-T qtFunction(const char *name)
+struct QtApi {
+    void *(*findWidget)(unsigned long long);
+    void *(*windowHandle)(const void *);
+    void *(*topLevel)(const void *);
+    double (*windowRatio)(const void *);
+    void *(*primaryScreen)();
+    double (*screenRatio)(const void *);
+    bool window; // alles für den Faktor eines Fensters da
+    bool screen; // alles für den des Hauptbildschirms da
+};
+
+// resolve und VstScanner linken Qt, dort ist ein Fehlen zu melden; editor-test hat nie Qt.
+QtApi loadQt()
 {
-    return reinterpret_cast<T>(dlsym(RTLD_DEFAULT, name));
+    QtApi qt{};
+    const bool widgets = findQt(qt.findWidget, kQtFindWidget) & findQt(qt.windowHandle, kQtWidgetHandle)
+                         & findQt(qt.topLevel, kQtTopLevel);
+    qt.window = findQt(qt.windowRatio, kQtWindowRatio) && widgets;
+    qt.screen = findQt(qt.primaryScreen, kQtPrimaryScreen) & findQt(qt.screenRatio, kQtScreenRatio);
+    const bool linksQt = loadsLikeResolve() && strcmp(programName(), kProgEditorTest) != 0;
+    if (linksQt && !(qt.window && qt.screen)) {
+        logMessage("Skalierung: Qt-Funktionen fehlen, Editorgrößen können falsch sein (resolve-linux-vst check)");
+    }
+    return qt;
+}
+
+// Faktor des Fensters, in dem das Widget liegt; 0, wenn es keins gibt.
+double windowScale(const QtApi &qt, unsigned long long windowId)
+{
+    void *widget = qt.findWidget(windowId);
+    if (!widget) {
+        return 0;
+    }
+
+    void *window = qt.windowHandle(widget);
+    if (!window) {
+        window = qt.windowHandle(qt.topLevel(widget));
+    }
+    return window ? qt.windowRatio(window) : 0;
 }
 
 } // namespace
@@ -20,31 +58,21 @@ double editorScale(unsigned long long windowId)
 {
     if (const char *env = getenv("RESOLVE_LINUX_VST_EDITOR_SCALE")) {
         double s = atof(env);
-        if (s > 0)
+        if (s > 0) {
             return s;
-    }
-    using Find = void *(*)(unsigned long long);
-    using WidgetFn = void *(*)(const void *);
-    using Ratio = double (*)(const void *);
-    if (windowId) {
-        auto find = qtFunction<Find>("_ZN7QWidget4findEy");
-        auto windowHandle = qtFunction<WidgetFn>("_ZNK7QWidget12windowHandleEv");
-        auto topLevel = qtFunction<WidgetFn>("_ZNK7QWidget6windowEv");
-        auto ratio = qtFunction<Ratio>("_ZNK7QWindow16devicePixelRatioEv");
-        if (find && windowHandle && topLevel && ratio) {
-            if (void *widget = find(windowId)) {
-                void *window = windowHandle(widget);
-                if (!window)
-                    window = windowHandle(topLevel(widget));
-                if (window)
-                    return ratio(window);
-            }
         }
     }
-    auto primaryScreen = qtFunction<void *(*)()>("_ZN15QGuiApplication13primaryScreenEv");
-    auto screenRatio = qtFunction<Ratio>("_ZNK7QScreen16devicePixelRatioEv");
-    if (primaryScreen && screenRatio)
-        if (void *screen = primaryScreen())
-            return screenRatio(screen);
+
+    static const QtApi qt = loadQt();
+    if (windowId && qt.window) {
+        if (const double ratio = windowScale(qt, windowId); ratio > 0) {
+            return ratio;
+        }
+    }
+    if (qt.screen) {
+        if (void *screen = qt.primaryScreen()) {
+            return qt.screenRatio(screen);
+        }
+    }
     return 1.0;
 }
