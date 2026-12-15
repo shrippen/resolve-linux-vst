@@ -168,13 +168,14 @@ link() {
         return
     fi
     if ! owns_links; then
-        echo "resolve-linux-vst: $links was not created by resolve-linux-vst and is not empty, left as it is (RESOLVE_LINUX_VST_LINKS)" >&2
+        echo "resolve-linux-vst: $links was not created by resolve-linux-vst and is not empty. Set RESOLVE_LINUX_VST_LINKS to another folder, or delete this one if it holds only plug-in links" >&2
         exit 1
     fi
-    rm -rf "$links"
+    # Bricht der Lauf ab, bleibt der Ordner an .entries erkennbar; "incomplete" ist nie eine
+    # gültige Liste, der nächste Lauf legt also neu an.
     mkdir -p "$links"
-    # Schon jetzt als eigener Ordner erkennbar, falls der Lauf abbricht.
-    : >"$links/.entries"
+    echo incomplete >"$links/.entries"
+    find "$links/" -mindepth 1 -maxdepth 1 ! -name .entries -exec rm -rf {} +
     while IFS=$'\t' read -r path source id _; do
         [[ -n $path ]] || continue
         if [[ -z $id ]]; then

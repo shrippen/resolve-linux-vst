@@ -91,7 +91,7 @@ status=0
 run || status=$?
 check "fremder Ordner: Abbruch" 1 "$status"
 check "fremder Ordner: Inhalt bleibt" "project.txt" "$(ls -A "$links")"
-check "fremder Ordner: Meldung" "resolve-linux-vst: $links was not created by resolve-linux-vst and is not empty, left as it is (RESOLVE_LINUX_VST_LINKS)" "$(<"$work/err")"
+check "fremder Ordner: Meldung" "resolve-linux-vst: $links was not created by resolve-linux-vst and is not empty. Set RESOLVE_LINUX_VST_LINKS to another folder, or delete this one if it holds only plug-in links" "$(<"$work/err")"
 
 links=$work/empty
 mkdir "$links"
@@ -107,5 +107,25 @@ PATH=$work/bin:$PATH run || true
 status=0
 run || status=$?
 check "nach Abbruch beim Anlegen" "0 eq.vst" "$status $(ls "$links" | grep eq)"
+
+# Ebenso beim Löschen: rm löscht hier nur die Liste und bricht dann ab.
+printf '#!/bin/sh\nfor f; do case $f in -*) ;; *) /bin/rm -f "$f/.entries" ;; esac; done\nexit 1\n' >"$work/bin/rm"
+chmod +x "$work/bin/rm"
+/bin/rm "$work/bin/ln"
+vst2 a/new.so
+PATH=$work/bin:$PATH run || true
+status=0
+run || status=$?
+check "nach Abbruch beim Löschen" "0 new.vst" "$status $(ls "$links" | grep new)"
+
+# Sind nach einem Abbruch keine Plugins mehr da, verschwinden auch die alten Verknüpfungen.
+printf '#!/bin/sh\n[ -e "${2%%/*}/eq.vst" ] && exit 1\nexec /bin/ln "$@"\n' >"$work/bin/ln"
+chmod +x "$work/bin/ln"
+/bin/rm "$work/bin/rm" "$work/a/new.so"
+vst2 a/zz.so
+PATH=$work/bin:$PATH run || true
+/bin/rm -r "$work/a" "$work/b" "$work/v3"
+run
+check "nach Abbruch ohne Plugins" ".entries" "$(ls -A "$links")"
 
 exit "$fail"
