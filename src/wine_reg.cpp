@@ -113,6 +113,12 @@ bool writeWineDpi(const std::string &prefix, int dpi)
                             "/f"}) == 0;
 }
 
+// GetDesktopWindow öffnet kein Fenster, lässt Wine aber die Anzeige samt DPI einrichten.
+bool fixWineBaseDpi(const std::string &prefix)
+{
+    return runWine(prefix, {"rundll32.exe", "user32.dll,GetDesktopWindow"}) == 0;
+}
+
 bool restoreWineDpi(const std::string &prefix, int dpi)
 {
     return dpi == kWineDpiUnset ? deleteWineDpi(prefix) : writeWineDpi(prefix, dpi);
