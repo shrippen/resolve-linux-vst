@@ -162,6 +162,12 @@ int main(int argc, char **argv)
     report(ElfFile((dir + core).c_str()).contains(kQtVersionText), "%s%s is Qt %s (drag between screens)", dir.c_str(), core,
            kQtVersion);
 
+    // Qt-Funktionen beim Namen (scale.cpp, drag.cpp).
+    checkSymbols(dir + core, true, kQtCoreSymbols, sizeof kQtCoreSymbols / sizeof *kQtCoreSymbols);
+    checkSymbols(dir + "/libs/libQt5Gui.so.5", true, kQtGuiSymbols, sizeof kQtGuiSymbols / sizeof *kQtGuiSymbols);
+    checkSymbols(dir + "/libs/libQt5Widgets.so.5", true, kQtWidgetsSymbols,
+                 sizeof kQtWidgetsSymbols / sizeof *kQtWidgetsSymbols);
+
     checkResolve(dir + "/bin/resolve");
     checkNraw(dir + "/libs/REDR3D-x64.so");
 

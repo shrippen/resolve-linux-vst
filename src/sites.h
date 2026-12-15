@@ -83,6 +83,23 @@ constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6
 constexpr const char *kQtVersion = RESOLVE_QT_VERSION;
 constexpr const char *kQtVersionText = "This is the QtCore library version Qt " RESOLVE_QT_VERSION " ";
 
+// Funktionen aus Resolves Qt, die die Bibliothek beim Namen ruft (findQt, qt.h).
+constexpr const char *kQtVersionFn = "qVersion";
+constexpr const char *kQtPrimaryScreen = "_ZN15QGuiApplication13primaryScreenEv";
+constexpr const char *kQtScreenAt = "_ZN15QGuiApplication8screenAtERK6QPoint";
+constexpr const char *kQtScreenRatio = "_ZNK7QScreen16devicePixelRatioEv";
+constexpr const char *kQtWindowRatio = "_ZNK7QWindow16devicePixelRatioEv";
+constexpr const char *kQtScreenScale = "_ZN15QHighDpiScaling14scaleAndOriginEPK7QScreenP6QPoint";
+constexpr const char *kQtWindowScale = "_ZN15QHighDpiScaling14scaleAndOriginEPK7QWindowP6QPoint";
+constexpr const char *kQtFindWidget = "_ZN7QWidget4findEy";
+constexpr const char *kQtWidgetHandle = "_ZNK7QWidget12windowHandleEv";
+constexpr const char *kQtTopLevel = "_ZNK7QWidget6windowEv";
+
+// Dieselben je Bibliothek, für resolve-check.
+constexpr const char *kQtCoreSymbols[] = {kQtVersionFn};
+constexpr const char *kQtGuiSymbols[] = {kQtPrimaryScreen, kQtScreenAt, kQtScreenRatio, kQtWindowRatio, kQtScreenScale, kQtWindowScale};
+constexpr const char *kQtWidgetsSymbols[] = {kQtFindWidget, kQtWidgetHandle, kQtTopLevel};
+
 // Symbole im VstScanner (.symtab des Executables), die die Bibliothek umleitet oder braucht.
 // Eine Liste für Lader, Scanner-Teil und resolve-check: Benennt Blackmagic eine um, ändert
 // sich nur diese Stelle.

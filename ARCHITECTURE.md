@@ -20,6 +20,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/editor_frame.cpp`, `src/editor_frame.h` | Editor size: talks to the window system (xcb, loaded at run time) and sets the sub-windows of an editor window to a size; one function out. |
 | `src/editor_rect.h` | Editor size: the rounding and scaling of window sizes, pure, so `tests/` can run it. |
 | `src/scale.cpp`, `src/scale.h` | Resolve's scale factor (Qt, per window, or `RESOLVE_LINUX_VST_EDITOR_SCALE`); below editor size and Wine DPI, which both use it. |
+| `src/qt.h` | Finds a function of Resolve's Qt by name in the running process (names in `sites.h`); used by `scale` and `drag`, no feature. |
 | `src/scanner.cpp` | Scanner and number format: the categories Resolve's scanner reads and `LC_NUMERIC` at start; a feature of its own. |
 | `src/wine_base.h` | Wine DPI: the decision which base DPI a Wine session has and whether to reset first, pure, so `tests/` can run it. |
 | `src/wine_dpi.cpp`, `src/wine_dpi.h` | Wine DPI: sets the DPI of a Windows plug-in's Wine prefix before it loads and tells the loader how far Wine scales it. |
@@ -65,7 +66,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
         └──────────────┬──────────────┴─────────────────┘
                        ▼
        shared: sites (find places), writing into Resolve's code,
-               log, "which program is this?"                              below all
+               log, "which program is this?", Qt functions by name         below all
 
  two more features beside these five: the changes to Resolve's scanner and number format,
  and dragging between screens

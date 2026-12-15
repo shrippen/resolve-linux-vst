@@ -21,6 +21,7 @@
 #include "drag_pos.h"
 #include "log.h"
 #include "process.h"
+#include "qt.h"
 #include "sites.h"
 
 #define EXPORT __attribute__((visibility("default"), used))
@@ -39,12 +40,6 @@ struct QtApi {
     QtScale (*windowScale)(const void *window, QtPoint *);
 };
 
-template<typename T>
-void find(T &f, const char *name)
-{
-    f = reinterpret_cast<T>(dlsym(RTLD_DEFAULT, name));
-}
-
 // Qts Funktionen, nullptr wenn abgeschaltet oder nicht die geprüfte Version.
 const QtApi *loadQt()
 {
@@ -54,11 +49,8 @@ const QtApi *loadQt()
         return nullptr;
     }
 
-    find(qt.version, "qVersion");
-    find(qt.screenAt, "_ZN15QGuiApplication8screenAtERK6QPoint");
-    find(qt.screenScale, "_ZN15QHighDpiScaling14scaleAndOriginEPK7QScreenP6QPoint");
-    find(qt.windowScale, "_ZN15QHighDpiScaling14scaleAndOriginEPK7QWindowP6QPoint");
-    if (!qt.version || !qt.screenAt || !qt.screenScale || !qt.windowScale) {
+    if (!findQt(qt.version, kQtVersionFn) || !findQt(qt.screenAt, kQtScreenAt)
+        || !findQt(qt.screenScale, kQtScreenScale) || !findQt(qt.windowScale, kQtWindowScale)) {
         logMessage("Ziehen: Qt-Funktionen fehlen, keine Korrektur");
         return nullptr;
     }
