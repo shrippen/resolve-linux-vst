@@ -30,7 +30,7 @@ QtApi loadQt()
     qt.screen = findQt(qt.primaryScreen, kQtPrimaryScreen) & findQt(qt.screenRatio, kQtScreenRatio);
     const bool linksQt = loadsLikeResolve() && strcmp(programName(), kProgEditorTest) != 0;
     if (linksQt && !(qt.window && qt.screen)) {
-        logMessage("Skalierung: Qt-Funktionen fehlen, Editorgrößen können falsch sein (resolve-linux-vst check)");
+        logMessage("Skalierung: Qt-Funktionen fehlen, Editorgrößen und Wine-DPI können falsch sein (resolve-linux-vst check)");
     }
     return qt;
 }

@@ -24,6 +24,7 @@ int main()
     check(0x800, "\xE0\xA0\x80", "kleinstes mit 3 Byte");
     check(0xFFFF, "\xEF\xBF\xBF", "größtes mit 3 Byte");
     check(0x10000, "\xF0\x90\x80\x80", "kleinstes mit 4 Byte");
+    check(0x10FFFF, "\xF4\x8F\xBF\xBF", "größtes mit 4 Byte");
     check(0x1F3B5, "\xF0\x9F\x8E\xB5", "Note, 4 Byte");
     return failures ? 1 : 0;
 }

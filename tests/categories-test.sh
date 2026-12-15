@@ -6,7 +6,7 @@
 #
 # Erwartete Masken (Bit i = Eintrag i der Tabelle resolve_categories, Wert 2^i):
 #   Dynamics 8, EQ 16, Instrument 128, Mastering 256, Metering 512, Multi Effect 1024,
-#   Restoration 4096, Reverb 16384, Delay 4, Surround 32768, Tools 65536.
+#   Restoration 4096, Reverb 16384, Delay 4, Spatial 64, Surround 32768, Tools 65536.
 set -euo pipefail
 
 here=$(dirname "$(readlink -f "$0")")
@@ -29,7 +29,7 @@ check() { # Beschreibung, erwartet, tatsächlich
 
 run() {
     HOME=$work/home XDG_STATE_HOME=$work/state RESOLVE_FX_CONFIG=$cfg RESOLVE_LINUX_VST_LINKS=$links \
-        "$root/resolve-linux-vst" categories 2>"$work/err"
+        "$root/resolve-linux-vst" categories 2>"$work/err" || { cat "$work/err" >&2; return 1; }
 }
 
 # Eintrag der Plugin-Liste: Pfad (schon XML-maskiert), FileTime, Category, CategoryMask.
@@ -51,6 +51,7 @@ entry() { printf '%s\t%s\t%s\t%s\n' "$1" "/q/$1" "${2:-}" "${3:-}"; }
     entry "VST3/multi.vst" id2 "Fx|Filter|Generator"       # Filter → EQ, Generator → Tools
     entry "VST3/ana.vst" id3 "Fx|Analyzer"                 # Analyzer → Metering
     entry "VST3/fxs.vst" id4 "Effects|Up-Downmix"          # Multi Effect + Surround
+    entry "VST3/field.vst" id9 "Fx|Sound Field"            # → Surround
     entry "VST3/rev.vst" id5 "Fx|Reverb|Delay"
     entry "VST3/none.vst" id6 "Fx"                         # keine Kategorie: bleibt 0
     entry "VST3/set.vst" id7 "Fx|Dynamics"                 # in Resolve schon gesetzt
@@ -58,6 +59,11 @@ entry() { printf '%s\t%s\t%s\t%s\n' "$1" "/q/$1" "${2:-}" "${3:-}"; }
     entry "syn.vst"                                        # VST2
     entry "mas.vst"
     entry "res.vst"
+    entry "met.vst"
+    entry "spa.vst"
+    entry "room.vst"
+    entry "sur.vst"
+    entry "gen.vst"
     entry "nocat.vst"
 } >"$links/.entries"
 
@@ -69,6 +75,7 @@ write_config() {
         plugin "$links/VST3/multi.vst" 100 0 0
         plugin "$links/VST3/ana.vst" 100 0 0
         plugin "$links/VST3/fxs.vst" 100 0 0
+        plugin "$links/VST3/field.vst" 100 0 0
         plugin "$links/VST3/rev.vst" 100 0 0
         plugin "$links/VST3/none.vst" 100 0 0
         plugin "$links/VST3/set.vst" 100 0 5
@@ -76,6 +83,11 @@ write_config() {
         plugin "$links/syn.vst" 100 2 0   # VST2: <Category> 2 = Synth → Instrument
         plugin "$links/mas.vst" 100 4 0   # 4 → Mastering
         plugin "$links/res.vst" 100 8 0   # 8 → Restoration
+        plugin "$links/met.vst" 100 3 0   # 3 → Metering
+        plugin "$links/spa.vst" 100 5 0   # 5 → Spatial
+        plugin "$links/room.vst" 100 6 0  # 6 → Reverb
+        plugin "$links/sur.vst" 100 7 0   # 7 → Surround
+        plugin "$links/gen.vst" 100 11 0  # 11 → Tools
         plugin "$links/nocat.vst" 100 0 0
         plugin "/anderswo/fremd.vst" 100 2 0   # außerhalb des Link-Ordners
         printf '</FXConfiguration>\n'
@@ -97,6 +109,7 @@ check "VST3 Dynamics" 8 "$(mask "$links/VST3/dyn.vst")"
 check "VST3 Filter+Generator" 65552 "$(mask "$links/VST3/multi.vst")"
 check "VST3 Analyzer" 512 "$(mask "$links/VST3/ana.vst")"
 check "VST3 Effects+Up-Downmix" 33792 "$(mask "$links/VST3/fxs.vst")"
+check "VST3 Sound Field" 32768 "$(mask "$links/VST3/field.vst")"
 check "VST3 Reverb+Delay" 16388 "$(mask "$links/VST3/rev.vst")"
 check "VST3 ohne Kategorie" 0 "$(mask "$links/VST3/none.vst")"
 check "gesetzte Maske bleibt" 5 "$(mask "$links/VST3/set.vst")"
@@ -104,9 +117,14 @@ check "XML-Zeichen im Pfad (EQ)" 16 "$(mask "$links/$xml_name")"
 check "VST2 Synth" 128 "$(mask "$links/syn.vst")"
 check "VST2 Mastering" 256 "$(mask "$links/mas.vst")"
 check "VST2 Restoration" 4096 "$(mask "$links/res.vst")"
+check "VST2 Metering" 512 "$(mask "$links/met.vst")"
+check "VST2 Spatial" 64 "$(mask "$links/spa.vst")"
+check "VST2 Reverb" 16384 "$(mask "$links/room.vst")"
+check "VST2 Surround" 32768 "$(mask "$links/sur.vst")"
+check "VST2 Tools" 65536 "$(mask "$links/gen.vst")"
 check "VST2 ohne Kategorie" 0 "$(mask "$links/nocat.vst")"
 check "Plugin außerhalb des Link-Ordners" 0 "$(mask /anderswo/fremd.vst)"
-check "Meldung" "resolve-linux-vst: categories set for 9 plug-ins" "$(<"$work/err")"
+check "Meldung" "resolve-linux-vst: categories set for 15 plug-ins" "$(<"$work/err")"
 
 # Außer den Masken bleibt die Datei bytegleich.
 norm() { sed 's#<CategoryMask>[0-9]*<#<CategoryMask>N<#' "$1"; }

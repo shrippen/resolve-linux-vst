@@ -72,7 +72,6 @@ public:
 
     bool bad() const { return bad_; }
 
-private:
 public:
     static constexpr unsigned MAX_READ = 56; // 64 Bit Fenster minus die Lage im Byte
 

@@ -1,5 +1,5 @@
 // AAC-Angaben: AudioSpecificConfig bilden (aus Abtastrate und Kanalzahl) und aus den Zusatzdaten
-// einer Spur lesen (esds-Atom), rein gerechnet ohne Resolve und Log (Hintergrund in aac.cpp).
+// einer Spur lesen (esds-Atom), rein gerechnet ohne Resolve und Log (Hintergrund in aac_mov.cpp und aac_render.cpp).
 // Eigene Datei, damit tests/aac-test.cpp sie ohne den Rest der Bibliothek baut.
 #pragma once
 

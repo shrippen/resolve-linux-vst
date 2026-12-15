@@ -1,6 +1,7 @@
-// Alles, was an Resolves FFmpeg 6.0 hängt: Versionsnamen, Codec-Nummern und Offsets in seinen
+// Was an Resolves FFmpeg 6.0 hängt: Versionsnamen, Codec-Nummern und Offsets in seinen
 // Strukturen (ohne FFmpeg-Header, weil Resolve keine mitliefert). Bringt Resolve ein anderes
-// FFmpeg, ist das hier nachzuziehen; resolve-check prüft die Versionen und zwei der Nummern.
+// FFmpeg, ist das hier nachzuziehen. ALAC und FLAC stehen außerdem im Byte-Muster in sites.cpp
+// (findAacSites), das resolve-check prüft, und im Assembler in aac_mov.cpp.
 #pragma once
 
 #include <cstddef>
