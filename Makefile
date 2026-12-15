@@ -32,7 +32,7 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test scale-test utf8-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test scale-test utf8-test
 # Mit privaten Prüfdaten, nicht in `make test`.
 LOCAL_TESTS := nraw-test
 
@@ -44,6 +44,8 @@ LIBS_scale-test := -ldl
 EXTRA_sites-test := src/sites.cpp
 EXTRA_patch-test := src/patch.cpp src/log.cpp src/sites.cpp
 EXTRA_plugin-conf-test := src/plugin_conf.cpp
+EXTRA_wine-hold-test := src/wine_dpi.cpp src/wine_reg.cpp src/plugin_conf.cpp src/scale.cpp src/process.cpp src/log.cpp
+LIBS_wine-hold-test := -ldl
 # Baut die VST3-Quellen wie vst3-classes.
 EXTRA_vst3-params-test := $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp
 FLAGS_vst3-params-test := $(VST3INC)

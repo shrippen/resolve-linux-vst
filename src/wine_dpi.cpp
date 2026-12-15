@@ -254,6 +254,10 @@ double syncWineDpi(const Names &names, const std::string &prefix)
         logMessage("  Wine-DPI %s: Vorwert nicht speicherbar, bleibt %d", prefix.c_str(), current);
         return 1.0;
     }
+    // Sonst nähme eine neue Sitzung `wanted` als Basis und vergrößerte nicht.
+    if (!fixWineBaseDpi(prefix)) {
+        logMessage("  Wine-DPI %s: Basis nicht festgelegt", prefix.c_str());
+    }
     bool ok = writeWineDpi(prefix, wanted);
     if (ok)
         k->dpi = wanted;

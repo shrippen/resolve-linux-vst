@@ -14,6 +14,10 @@ int queryWineDpi(const std::string &prefix);
 // Schreibt die DPI des Prefix.
 bool writeWineDpi(const std::string &prefix, int dpi);
 
+// Legt die Basis-DPI der Wine-Sitzung auf den aktuellen Wert fest: Wine ab 9.22 liest sie erst
+// mit dem ersten Programm, das die Anzeige benutzt, `wine reg` tut das nicht.
+bool fixWineBaseDpi(const std::string &prefix);
+
 // Setzt die Wine-DPI auf einen gemerkten Vorwert zurück (Aufrufer: wine-dpi-restore);
 // kWineDpiUnset löscht den Wert.
 bool restoreWineDpi(const std::string &prefix, int dpi);
