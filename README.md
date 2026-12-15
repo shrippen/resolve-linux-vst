@@ -36,7 +36,7 @@ resolve-linux-vst fills those gaps at run time:
 | **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
 
-Tested with DaVinci Resolve Studio 21.1.1 and 21.2 on Arch Linux.
+Tested with DaVinci Resolve Studio 21.1.1, 21.2 and 21.2.2 on Arch Linux.
 
 > [!NOTE]
 > resolve-linux-vst is an independent project. It is not affiliated with or endorsed by Blackmagic
