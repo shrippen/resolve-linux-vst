@@ -242,9 +242,11 @@ codestream ─► packets (entropy, vertical gcli prediction, uniform dequantisa
 ```
 
 The tone curve is never shipped: it is read from the decoder context fastticolib already built.
-On the GPU (`libresolve-linux-vst-nraw-cuda.so`, driver API through `dlopen`, own context) a
-frame takes about 5 ms and 11 ms of CPU time; RED needs about 11 ms on all cores. Without the
-library, `libcuda` or a card, the same decoder runs on the CPU. Frames 1 to 3 and every 500th
+On the GPU (`libresolve-linux-vst-nraw-cuda.so`, driver API through `dlopen`, own context) the
+whole frame is unpacked and computed on the card: the CPU only reads the packet positions ahead.
+A frame takes about 5 ms and 11 ms of CPU time; RED needs about 11 ms on all cores. Without the
+library, `libcuda` or a card, with the card busy or when it refuses the frame, the CPU decodes
+the whole frame, with the same result bit for bit. Frames 1 to 3 and every 500th
 are decoded by RED too and compared; a difference switches our decoder off for the run and
 saves the frame as `nraw-mismatch.*` in `$XDG_STATE_HOME/resolve-linux-vst` (default
 `~/.local/state/resolve-linux-vst`). The tone curves are

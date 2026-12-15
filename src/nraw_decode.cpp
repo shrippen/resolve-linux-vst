@@ -1,10 +1,14 @@
-// N-RAW-Referenzdecoder (siehe nraw_decode.h). Stufen:
+// N-RAW-Decoder (siehe nraw_decode.h): Kopf, Vorabsuche und der CPU-Weg. Stufen:
 //
 //   Codestream ─► Kopf ─► Precinct-/Paketlagen vorab lesen (seriell, billig)
-//              ─► Ketten (Slice, Paketart) parallel: Entropie, Dequantisierung, waagerechte
+//              ─► Karte frei und Bild passt: die GPU rechnet alles Weitere (nraw_gpu.cpp)
+//              ─► sonst die CPU:
+//                 Ketten (Slice, Paketart) parallel: Entropie, Dequantisierung, waagerechte
 //                 5/3-Wavelet (nraw_entropy.cpp)
-//              ─► Kacheln parallel: senkrechte 5/3-Wavelet, inverse Star-Tetrix auf dem
+//                 Kacheln parallel: senkrechte 5/3-Wavelet, inverse Star-Tetrix auf dem
 //                 CFA-Gitter, Kennlinie ─► Bayer RGGB (nraw_color.cpp)
+//
+// Beide Wege liefern dasselbe Bild, Bit für Bit.
 //
 // 4 Komponenten (halbe Breite und Höhe): K0 Helligkeit, K1/K3 Farbdifferenzen, K2 ohne Wavelet.
 // Je Precinct (2 Komponentenzeilen) 8 Pakete: 0/1/3 = K0/K1/K3 tief (LL5, HL5..HL1), 4/5/7 = K0/K1/K3
@@ -267,15 +271,12 @@ NrawResult setupFrame(Frame &f)
     return NrawResult::Ok;
 }
 
-// Arbeitsspeicher der Wavelet-Ebenen. Die letzte Fassung bleibt für das nächste Bild liegen
-// (sonst kostet das Anfassen frischer Seiten mehr als die ganze Entropie); gleichzeitige
+// Arbeitsspeicher der Wavelet-Ebenen (CPU-Weg). Die letzte Fassung bleibt für das nächste Bild
+// liegen (sonst kostet das Anfassen frischer Seiten mehr als die ganze Entropie); gleichzeitige
 // Aufrufe bekommen eigenen Speicher.
-enum class Memory { Plain, Pinned };
-
 struct Workspace {
     Coef *mem;
     size_t count;
-    Memory kind;
 };
 
 std::atomic<Workspace *> gSpare{nullptr};
@@ -283,39 +284,25 @@ std::atomic<Workspace *> gSpare{nullptr};
 void freeWorkspace(Workspace *w)
 {
     if (w) {
-        if (w->kind == Memory::Pinned) {
-            gpuFree(w->mem);
-        } else {
-            free(w->mem);
-        }
+        free(w->mem);
         delete w;
     }
 }
 
-// Mit Gpu bekommt der Speicher die CUDA-Bibliothek (gepinnt, spart eine Kopie beim Upload),
-// sonst, auch bei einem Fehler dort, der normale.
-Workspace *acquire(size_t count, NrawBackend backend)
+Workspace *acquire(size_t count)
 {
     Workspace *w = gSpare.exchange(nullptr);
-    bool wantPinned = backend == NrawBackend::Gpu && gpuUsable();
-    bool fits = w && w->count == count && (w->kind == Memory::Pinned || !wantPinned);
-    if (fits) {
+    if (w && w->count == count) {
         return w;
     }
     freeWorkspace(w);
 
     size_t bytes = (count * sizeof(Coef) + ALIGN - 1) / ALIGN * ALIGN;
-    if (wantPinned) {
-        void *pinned = gpuAlloc(bytes);
-        if (pinned) {
-            return new Workspace{static_cast<Coef *>(pinned), count, Memory::Pinned};
-        }
-    }
     void *mem = aligned_alloc(ALIGN, bytes);
     if (!mem) {
         return nullptr;
     }
-    return new Workspace{static_cast<Coef *>(mem), count, Memory::Plain};
+    return new Workspace{static_cast<Coef *>(mem), count};
 }
 
 void release(Workspace *w)
@@ -415,16 +402,6 @@ std::vector<uint16_t> levelsOf(const NrawCurve &curve)
     return levels;
 }
 
-// Kacheln auf der CPU; die GPU nimmt dem Aufrufer das Bild ab, wenn sie kann.
-void finishFrame(const Frame &f, const Workspace &ws, const LevelTable &table, uint16_t *bayer, NrawBackend backend)
-{
-    if (backend == NrawBackend::Gpu && ws.kind == Memory::Pinned && gpuBayer(f, table, bayer) == GpuRun::Done) {
-        return;
-    }
-    TileJob tileJob{&f, &table, bayer};
-    parallelFor(tileCount(f), tileTask, &tileJob);
-}
-
 NrawResult decodeBody(Frame &f, const uint8_t *cs, const std::vector<uint16_t> &levels, uint16_t *bayer,
                       NrawBackend backend)
 {
@@ -435,14 +412,14 @@ NrawResult decodeBody(Frame &f, const uint8_t *cs, const std::vector<uint16_t> &
         return r;
     }
 
-    // Stufe B: die Karte dekodiert das ganze Bild; sonst (oder bei angeschlagener Prüfung) die CPU.
+    // Die Karte dekodiert das ganze Bild; sonst (oder bei angeschlagener Prüfung) die CPU.
     LevelTable table{levels.data(), int(levels.size()) - 1};
     float scanMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    if (backend == NrawBackend::Gpu && gpuDecode(f, cs, precs.data(), table, bayer, scanMs) == GpuRun::Done) {
+    if (backend == NrawBackend::Gpu && gpuDecode(f, cs, precs.data(), table, bayer, scanMs)) {
         return NrawResult::Ok;
     }
 
-    Workspace *ws = acquire(PLANE_COUNT * f.nprec * f.compw, backend);
+    Workspace *ws = acquire(PLANE_COUNT * f.nprec * f.compw);
     if (!ws) {
         return NrawResult::Unsupported;
     }
@@ -453,7 +430,8 @@ NrawResult decodeBody(Frame &f, const uint8_t *cs, const std::vector<uint16_t> &
     parallelFor(chains.size(), chainTask, &chainJob);
     r = NrawResult(chainJob.failure.load());
     if (r == NrawResult::Ok) {
-        finishFrame(f, *ws, table, bayer, backend);
+        TileJob tileJob{&f, &table, bayer};
+        parallelFor(tileCount(f), tileTask, &tileJob);
     }
 
     release(ws);
