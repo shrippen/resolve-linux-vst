@@ -5,5 +5,4 @@
 
 #include "nraw_watch.h"
 
-int nrawProbe(DecodeFn original, void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs, size_t dstBytes,
-              uint16_t *dst, long a8, long a9);
+int nrawProbe(DecodeFn original, const RedCall &call);

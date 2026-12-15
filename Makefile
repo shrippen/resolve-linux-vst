@@ -32,7 +32,7 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test nraw-guard-test nraw-curves-test nraw-decision-test nev-test aac-test drag-pos-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test
 # Mit privaten Prüfdaten, nicht in `make test`.
 LOCAL_TESTS := nraw-test
 
@@ -52,6 +52,7 @@ FLAGS_nraw-guard-test := -pthread
 LIBS_nraw-guard-test := $(LDLIBS)
 FLAGS_nraw-curves-test := -Isrc
 FLAGS_nraw-decision-test := -Isrc
+FLAGS_nraw-red-call-test := -Isrc
 EXTRA_nraw-test := $(NRAWSRC) src/log.cpp
 FLAGS_nraw-test := -pthread
 LIBS_nraw-test := $(LDLIBS)

@@ -97,16 +97,16 @@ bool ownCurve(const void *ctx, NrawCurve *curve)
 
 // Prüfbild: RED dekodiert in dst, wir in einen eigenen Puffer. Weicht ein Pixel ab, ist der
 // eigene Decoder für den Rest des Prozesses aus.
-int ownVerify(void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs, size_t dstBytes, uint16_t *dst,
-              long a8, long a9, const NrawCurve &curve)
+int ownVerify(const RedCall &call, const NrawCurve &curve)
 {
-    int result = gOriginal(ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+    int result = callRed(gOriginal, call);
     if (result != 0) {
         return result;
     }
 
     const uint64_t n = gOwn.calls.load();
-    compareWithRed(n, cs, size, curve, dst, dstBytes / sizeof(uint16_t), &gOwn.disabled);
+    compareWithRed(n, call.codestream, call.size, curve, call.dst, call.dstBytes / sizeof(uint16_t),
+                   &gOwn.disabled);
     return result;
 }
 
@@ -118,25 +118,24 @@ void ownStats(uint64_t n)
 }
 
 // Eigener Decoder statt fastticolib; bei jedem Zweifel dekodiert RED.
-int ownDecode(void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs, size_t dstBytes, uint16_t *dst,
-              long a8, long a9)
+int ownDecode(const RedCall &call)
 {
     const uint64_t n = ++gOwn.calls;
-    gOwn.args.observe(n, a3, a8, a9);
-    if ((a8 != 0 || a9 != 0) && !gOwn.otherModeLogged.exchange(true)) {
-        logMessage("N-RAW: a8=%ld a9=%ld (nicht 0), solche Bilder dekodiert RED", a8, a9);
+    gOwn.args.observe(n, call.a3, call.a8, call.a9);
+    if ((call.a8 != 0 || call.a9 != 0) && !gOwn.otherModeLogged.exchange(true)) {
+        logMessage("N-RAW: a8=%ld a9=%ld (nicht 0), solche Bilder dekodiert RED", call.a8, call.a9);
     }
     NrawCurve curve;
-    if (nrawToRed(gOwn.disabled, a8, a9, dstBytes) || !ownCurve(ctx, &curve)) {
+    if (nrawToRed(gOwn.disabled, call.a8, call.a9, call.dstBytes) || !ownCurve(call.ctx, &curve)) {
         ++gOwn.fallbacks;
-        return gOriginal(ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+        return callRed(gOriginal, call);
     }
     if (nrawVerifyDue(n)) {
-        return ownVerify(ctx, handle, a3, size, cs, dstBytes, dst, a8, a9, curve);
+        return ownVerify(call, curve);
     }
 
     const Stopwatch watch;
-    NrawResult r = decodeNraw(cs, size, curve, dst, dstBytes / sizeof(uint16_t));
+    NrawResult r = decodeNraw(call.codestream, call.size, curve, call.dst, call.dstBytes / sizeof(uint16_t));
     gOwn.cpuNs += watch.cpuNs();
     gOwn.wallNs += watch.wallNs();
     if (n % kReportEvery == 0) {
@@ -148,17 +147,18 @@ int ownDecode(void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs,
 
     // dst ist bei einem Fehlschlag unberührt (decodeNraw schreibt erst am Ende).
     ++gOwn.fallbacks;
-    return gOriginal(ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+    return callRed(gOriginal, call);
 }
 
 // Ersatz für die Dekodierfunktion: Messmodus oder eigener Decoder.
 extern "C" int nrawDecode(void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs, size_t dstBytes,
                           uint16_t *dst, long a8, long a9)
 {
+    const RedCall call{ctx, handle, a3, size, cs, dstBytes, dst, a8, a9};
     if (mode() == Mode::Own) {
-        return ownDecode(ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+        return ownDecode(call);
     }
-    return nrawProbe(gOriginal, ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+    return nrawProbe(gOriginal, call);
 }
 
 // Muster suchen, Trampolin bauen, Sprung schreiben. Retry nur, wenn REDR3D noch nicht geladen ist.

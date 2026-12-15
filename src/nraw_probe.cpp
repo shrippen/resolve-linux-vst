@@ -19,22 +19,21 @@ constexpr uint64_t kFirstCalls = 3; // so viele Aufrufe mit voller Ausgabe
 constexpr uint64_t kRefEvery = 500; // Referenzvergleich, dazu bei Aufruf 1 und 2
 
 // Argumente, Anfang des Codestreams und Kennlinie der ersten Aufrufe.
-void logArgs(uint64_t n, void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs, size_t dstBytes,
-             uint16_t *dst, long a8, long a9)
+void logArgs(uint64_t n, const RedCall &c)
 {
     logMessage("N-RAW: Aufruf %llu: ctx=%p handle=%p a3=%p (%ld) size=%zu cs=%p dstBytes=%zu dst=%p a8=%#lx (%ld) "
                "a9=%#lx (%ld)",
-               (unsigned long long)n, ctx, handle, a3, long(reinterpret_cast<intptr_t>(a3)), size, (const void *)cs,
-               dstBytes, (void *)dst, a8, a8, a9, a9);
+               (unsigned long long)n, c.ctx, c.handle, c.a3, long(reinterpret_cast<intptr_t>(c.a3)), c.size,
+               (const void *)c.codestream, c.dstBytes, (void *)c.dst, c.a8, c.a8, c.a9, c.a9);
 
     uint8_t head[kMaxCodeShow];
-    if (readMem(cs, head, sizeof head)) {
+    if (readMem(c.codestream, head, sizeof head)) {
         logMessage("N-RAW: Codestream beginnt mit %02x %02x %02x %02x %02x %02x %02x %02x", head[0], head[1], head[2],
                    head[3], head[4], head[5], head[6], head[7]);
     }
 
     std::vector<int32_t> curve;
-    if (!readCurve(ctx, &curve)) {
+    if (!readCurve(c.ctx, &curve)) {
         logMessage("N-RAW: Kennlinie nicht lesbar oder falsche Anzahl");
         return;
     }
@@ -93,18 +92,19 @@ void logSideEffects(const Snapshot &s, const void *ctx, const void *handle)
 }
 
 // Der eigene Decoder auf demselben Codestream: gleiches Bild wie fastticolib?
-void checkReference(uint64_t n, void *ctx, const uint8_t *cs, size_t size, size_t dstBytes, const uint16_t *dst)
+void checkReference(uint64_t n, const RedCall &c)
 {
-    if (dstBytes == 0 || dstBytes % sizeof(uint16_t) != 0 || dstBytes > kMaxDstBytes) {
+    if (c.dstBytes == 0 || c.dstBytes % sizeof(uint16_t) != 0 || c.dstBytes > kMaxDstBytes) {
         return;
     }
 
     std::vector<int32_t> curve;
-    if (!readCurve(ctx, &curve)) {
+    if (!readCurve(c.ctx, &curve)) {
         logMessage("N-RAW: Referenz übersprungen, Kennlinie nicht lesbar");
         return;
     }
-    compareWithRed(n, cs, size, NrawCurve{curve.data(), curve.size()}, dst, dstBytes / sizeof(uint16_t), nullptr);
+    compareWithRed(n, c.codestream, c.size, NrawCurve{curve.data(), curve.size()}, c.dst, c.dstBytes / sizeof(uint16_t),
+                   nullptr);
 }
 
 // Statistik über alle Aufrufe; Zähler atomar, Decoder laufen in mehreren Threads.
@@ -143,26 +143,25 @@ void logStats(uint64_t n)
 
 } // namespace
 
-int nrawProbe(DecodeFn original, void *ctx, void *handle, void *a3, size_t size, const uint8_t *cs, size_t dstBytes,
-              uint16_t *dst, long a8, long a9)
+int nrawProbe(DecodeFn original, const RedCall &call)
 {
     const uint64_t n = ++gStats.calls;
     const bool verbose = n <= kFirstCalls;
 
     if (verbose) {
-        logArgs(n, ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+        logArgs(n, call);
     }
-    gStats.args.observe(n, a3, a8, a9);
+    gStats.args.observe(n, call.a3, call.a8, call.a9);
 
     Snapshot snap;
     snap.ctxOk = snap.handleOk = false;
     if (verbose) {
-        takeSnapshot(&snap, ctx, handle);
+        takeSnapshot(&snap, call.ctx, call.handle);
     }
 
     raiseMax(gStats.maxRunning, ++gStats.running);
     const Stopwatch watch;
-    int result = original(ctx, handle, a3, size, cs, dstBytes, dst, a8, a9);
+    int result = callRed(original, call);
     const uint64_t cpuNs = watch.cpuNs();
     const uint64_t ns = watch.wallNs();
     --gStats.running;
@@ -172,13 +171,13 @@ int nrawProbe(DecodeFn original, void *ctx, void *handle, void *a3, size_t size,
     raiseMax(gStats.maxNs, ns);
 
     if (verbose) {
-        logSideEffects(snap, ctx, handle);
+        logSideEffects(snap, call.ctx, call.handle);
     }
     if (n % kReportEvery == 0) {
         logStats(n);
     }
     if (result == 0 && (n <= 2 || n % kRefEvery == 0)) {
-        checkReference(n, ctx, cs, size, dstBytes, dst);
+        checkReference(n, call);
     }
     return result;
 }

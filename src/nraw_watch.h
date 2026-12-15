@@ -10,9 +10,29 @@
 
 #include "nraw_decode.h"
 
-// Die Dekodierfunktion von fastticolib.
+// Die Dekodierfunktion von fastticolib. Die Reihenfolge ist REDs ABI.
 using DecodeFn = int (*)(void *ctx, void *handle, void *a3, size_t size, const uint8_t *codestream, size_t dstBytes,
                          uint16_t *dst, long a8, long a9);
+
+// Die neun Werte eines Aufrufs von REDs Dekodierfunktion. a3, a8 und a9 sind in REDs Code
+// unbenannt (a8, a9 bisher immer 0).
+struct RedCall {
+    void *ctx;
+    void *handle;
+    void *a3;
+    size_t size;
+    const uint8_t *codestream;
+    size_t dstBytes;
+    uint16_t *dst;
+    long a8;
+    long a9;
+};
+
+// Die einzige Stelle, die REDs Dekodierfunktion ruft: legt jeden Wert an seine Stelle.
+inline int callRed(DecodeFn fn, const RedCall &c)
+{
+    return fn(c.ctx, c.handle, c.a3, c.size, c.codestream, c.dstBytes, c.dst, c.a8, c.a9);
+}
 
 constexpr uint64_t kReportEvery = 200; // Statistikzeile
 
