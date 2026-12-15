@@ -83,4 +83,29 @@ run
 check "entferntes Plugin verschwindet" "carla/rack.vst eq.vst" "$(tree | grep -v VST3 | tr '\n' ' ' | sed 's/ $//')"
 check "gleicher Name zeigt jetzt auf das andere" "$work/b/eq.so" "$(readlink "$links/eq.vst")"
 
+# Ein Ordner, der nicht vom Starter stammt (RESOLVE_LINUX_VST_LINKS falsch gesetzt), bleibt.
+links=$work/own
+mkdir "$links"
+echo wichtig >"$links/project.txt"
+status=0
+run || status=$?
+check "fremder Ordner: Abbruch" 1 "$status"
+check "fremder Ordner: Inhalt bleibt" "project.txt" "$(ls -A "$links")"
+check "fremder Ordner: Meldung" "resolve-linux-vst: $links was not created by resolve-linux-vst and is not empty, left as it is (RESOLVE_LINUX_VST_LINKS)" "$(<"$work/err")"
+
+links=$work/empty
+mkdir "$links"
+run
+check "leerer Ordner wird benutzt" "eq.vst" "$(ls "$links" | grep eq)"
+
+# Bricht ein Lauf beim Anlegen ab, erkennt der nächste seinen Ordner wieder.
+links=$work/aborted
+mkdir "$work/bin"
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/ln"
+chmod +x "$work/bin/ln"
+PATH=$work/bin:$PATH run || true
+status=0
+run || status=$?
+check "nach Abbruch beim Anlegen" "0 eq.vst" "$status $(ls "$links" | grep eq)"
+
 exit "$fail"
