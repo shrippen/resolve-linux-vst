@@ -33,6 +33,7 @@ resolve-linux-vst fills those gaps at run time:
 | **HiDPI** | Plug-in editors get the right size and scale on scaled displays, including Wine plug-ins. |
 | **AAC import** | MP4, MOV and M4A clips with AAC audio play with sound. |
 | **AAC render** | MP4/MOV renders with an AAC encoder plug-in such as [FDK-AAC](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) get a correct AAC-LC description, so browsers play them. |
+| **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
 
 Tested with DaVinci Resolve Studio 21.1.1 and 21.2 on Arch Linux.
@@ -219,6 +220,7 @@ RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
 | `RESOLVE_LINUX_VST_FIX_FRAME=0` | Do not resize yabridge's embedding window |
 | `RESOLVE_LINUX_VST_AAC` | `0` = no AAC decoder, or the path of another `libavcodec.so.60` (FFmpeg 6.x) |
 | `RESOLVE_LINUX_VST_NEV=0` | Do not show `.nev` as `.R3D` |
+| `RESOLVE_LINUX_VST_DRAG=0` | Do not correct dragging between screens |
 | `RESOLVE_LINUX_VST_NRAW_DECODE=0` | Let the RED decoder decode N-RAW frames instead of resolve-linux-vst's own decoder; `probe` only measures |
 | `RESOLVE_LINUX_VST_NRAW_THREADS` | Threads of the N-RAW decoder (default 12, `1` = none) |
 | `RESOLVE_LINUX_VST_DEEPBIND=1` | Load plug-ins with `RTLD_DEEPBIND` (symbol clashes with Resolve) |

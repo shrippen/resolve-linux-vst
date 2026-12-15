@@ -3,6 +3,18 @@
 The release notes of resolve-linux-vst, newest first. Each section is the text of the release on
 Gitea and GitHub and of its entry in `#changes` on the landing page (`docs/index.html`).
 
+## [Unreleased]
+
+### English
+
+#### Fixed
+- Dual Screen on scaled displays: effects, sounds and clips can be dragged from one Resolve window to the other. Until now Resolve showed the forbidden cursor there. `RESOLVE_LINUX_VST_DRAG=0` switches the correction off.
+
+### Deutsch
+
+#### Behoben
+- Dual Screen auf skalierten Bildschirmen: Effekte, Töne und Clips lassen sich von einem Resolve-Fenster ins andere ziehen. Bisher zeigte Resolve dort das Verbotszeichen. `RESOLVE_LINUX_VST_DRAG=0` schaltet die Korrektur ab.
+
 ## [2.0.0] — 2026-11-27
 
 ### English

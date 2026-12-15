@@ -17,6 +17,7 @@ resolve / VstScanner ──► libresolve-linux-vst.so
                            ├─ avcodec_find_decoder, …         AAC decoder (aac.cpp)
                            ├─ avformat_write_header           AAC render fix (aac.cpp)
                            ├─ in-memory hooks in resolve      AAC in MP4/MOV (aac.cpp, sites.cpp)
+                           ├─ QBasicDrag::eventFilter         dragging between screens (drag.cpp)
                            ├─ open, stat, readdir, …          N-RAW as R3D (nev.cpp)
                            └─ fastticolib decode in REDR3D    N-RAW decoding (nraw.cpp)
 ```
@@ -249,6 +250,25 @@ saves the frame as `nraw-mismatch.*` in `$XDG_STATE_HOME/resolve-linux-vst` (def
 `~/.local/state/resolve-linux-vst`). The tone curves are
 kept per decoder context until Resolve exits, as another thread may still decode with one.
 
+## Dragging between screens
+
+With Dual Screen on scaled displays, dragging from one Resolve window to the other ends in the
+forbidden cursor. The cause is in Resolve's Qt 5.15.2: during a drag, `QBasicDrag::eventFilter`
+converts the mouse position to pixels with the screen of the drag icon, not the one under the
+mouse. The icon stays registered on one screen, and Qt scales every screen around its own corner.
+Example with factor 3 and the second screen at pixel 5760: the mouse at 6720 (pixel 8640) becomes
+6720 × 3 = 20160, where there is no window. Without scaling the numbers happen to agree.
+
+`src/drag.cpp` replaces that function (the xcb plug-in calls it through the PLT), shifts the
+position in the mouse event so that Qt's conversion hits the pixel under the mouse, and calls
+Qt's own function. It reads one private member of `QBasicDrag`, so it works with exactly Qt
+5.15.2 and otherwise only logs `Ziehen: Qt … statt 5.15.2`. `RESOLVE_LINUX_VST_DRAG=0` switches it
+off.
+
+`make drag-test` drags in both directions in an invisible KWin with two screens, with Resolve's
+Qt, with and without the correction (local only, needs Resolve, KWin, Xwayland, xdotool and the
+Qt 5 headers; skipped otherwise).
+
 ## Finding the hooks again
 
 | Hook | Found by | Breaks when |
@@ -257,6 +277,7 @@ kept per decoder context until Resolve exits, as another thread may still decode
 | the same and `AudioPluginHost::GetPluginCategoryMaskIn/Out` in `VstScanner` | the executable's symbol table | as above, or the scanner ships stripped |
 | AAC track switch, decoder open, codec table in `resolve` (stripped) | byte patterns in `src/sites.cpp` | the compiler generates that code differently |
 | `avcodec_find_decoder`, `av_parser_init`, `avformat_write_header` | dynamic symbols, versions `LIBAVCODEC_60` / `LIBAVFORMAT_60` | Resolve ships another FFmpeg major version or stops calling them itself |
+| `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |
 
 `resolve-linux-vst check` (`build/resolve-check`) checks all of them without starting Resolve. At start

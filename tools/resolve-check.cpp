@@ -153,6 +153,11 @@ int main(int argc, char **argv)
                i.purpose);
     }
 
+    // Qts Filter beim Ziehen (drag.cpp): das xcb-Plugin ruft ihn über die PLT.
+    const char *qpa = "/libs/libQt5XcbQpa.so.5";
+    report(ElfFile((dir + qpa).c_str()).imports(kSymDragFilter, "Qt_5_PRIVATE_API"), "%s%s imports %s (drag between screens)",
+           dir.c_str(), qpa, kSymDragFilter);
+
     checkResolve(dir + "/bin/resolve");
     checkNraw(dir + "/libs/REDR3D-x64.so");
 

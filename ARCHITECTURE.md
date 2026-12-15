@@ -6,7 +6,7 @@ How this repository is meant to be built. Where the code differs today is listed
 ## What it does
 
 Adds what DaVinci Resolve Studio lacks on Linux: VST2 and VST3 plug-ins, AAC sound and
-Nikon N-RAW clips. A launcher script starts Resolve with a library loaded into its process
+Nikon N-RAW clips, and dragging between its windows on two scaled screens. A launcher script starts Resolve with a library loaded into its process
 (`LD_PRELOAD`); the library changes Resolve in memory only, never its files on disk.
 
 ## Building blocks
@@ -34,13 +34,14 @@ Nikon N-RAW clips. A launcher script starts Resolve with a library loaded into i
 | `src/nraw_gpu.*` | N-RAW decoder, its GPU part: loads the CUDA library next to the main library and hands it a frame with the tables the decoder computed; without it, the decoder stays on the CPU. `nraw_gpu.h` is the only interface to the CUDA library. |
 | `src/nraw_cuda.cpp`, `src/nraw_cuda.cu`, `src/nraw_cuda_entropy.cuh` | `libresolve-linux-vst-nraw-cuda.so`: the decoder's GPU stages (`nraw_cuda_entropy.cuh` unpacks the packets), CUDA driver API through `dlopen`, own context; built only where `nvcc` exists. |
 | `src/x11.cpp` | Drops window sizes of 0 that would make a plug-in abort Resolve. |
+| `src/drag.cpp`, `src/drag_pos.h` | Dragging between Resolve's windows on two scaled screens: corrects the mouse position Qt 5.15.2 computes (the arithmetic is pure, in `drag_pos.h`, so `tests/` can run it); a feature of its own. |
 | `src/log.cpp`, `src/log.h` | The log: one function that writes a line with time and process; opens the log file when the loader asks, otherwise the caller sets the file. |
 | `src/patch.cpp`, `src/patch.h` | Writes a jump into Resolve's code (with a trampoline to the original where needed), redirects the scanner's functions by name (found through `sites`), and reads and inserts into the C++ tables (`std::map`) the scanner and AAC use; no feature. |
 | `src/sites.cpp`, `src/sites.h` | Finds the places in Resolve's code and in its RED SDK library by byte patterns and holds the names of the functions the library redirects in VstScanner. Knows Resolve's binaries, no feature. |
 | `src/exports.map` | The list of functions the library replaces in Resolve. What is not listed here has no effect. |
 | `src/vst2.h` | The VST2 interface, shared by loader and adapter: structures, command numbers, the adapter's entry points. |
 | `tools/*.cpp` | Programs built from `src/`: `resolve-check` (do the patterns still match?), `vst3-classes` (list the plug-ins of a bundle), `wine-dpi-restore` (set the Wine DPI back from the file of previous values, through `src/wine_reg.cpp`, its log on stderr), `editor-test` (open a plug-in window without Resolve). Also the patch the AAC decoder's FFmpeg is built with. |
-| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, AAC configuration, N-RAW names) and two local tests: plug-ins with `wine-dpi.sh` (`make plugin-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
+| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, AAC configuration, N-RAW names, the drag position) and three local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`), plug-ins with `wine-dpi.sh` (`make plugin-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
 | `install.sh`, `start.sh`, `Makefile` | Install, start from the source folder, build, release tarball (`make dist`). |
 | `third_party/vst3_pluginterfaces` | The VST3 interface headers (submodule), unchanged. |
 | `docs/`, `scripts/`, `tools/structure-check.py` | Landing page and internals; release notes; the structure check (synced copy). |
@@ -66,7 +67,8 @@ Nikon N-RAW clips. A launcher script starts Resolve with a library loaded into i
        shared: sites (find places), writing into Resolve's code,
                log, "which program is this?"                              below all
 
- a sixth feature beside these five: the changes to Resolve's scanner and number format
+ two more features beside these five: the changes to Resolve's scanner and number format,
+ and dragging between screens
 
  tools/, tests/ ─► src/        (never the other way round)
  launcher ◄─► library: two agreed formats (VST3 entry folder, Wine DPI file)

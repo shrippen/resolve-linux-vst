@@ -74,6 +74,9 @@ bool findNrawSites(const CodeImage &code, NrawSites *sites, std::string *error);
 // Hand (objdump -d --start-address=…). Höchstens `max` Adressen, Rückgabe die Anzahl.
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max);
 
+// Qts Filter beim Ziehen: das xcb-Plugin ruft ihn über die PLT (drag.cpp, resolve-check).
+constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6QEvent";
+
 // Symbole im VstScanner (.symtab des Executables), die die Bibliothek umleitet oder braucht.
 // Eine Liste für Lader, Scanner-Teil und resolve-check: Benennt Blackmagic eine um, ändert
 // sich nur diese Stelle.
