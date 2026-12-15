@@ -18,6 +18,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -92,21 +94,14 @@ std::string restoreFile()
 // kNoRestoreEntry.
 int rememberedWineDpi(const std::string &prefix)
 {
-    const std::string file = restoreFile();
-    FILE *f = file.empty() ? nullptr : fopen(file.c_str(), "r");
-    if (!f) {
-        return kNoRestoreEntry;
+    std::ifstream in(restoreFile());
+    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    bool unreadable;
+    const int dpi = findRestoreDpi(content, prefix, &unreadable);
+    if (unreadable) {
+        logMessage("Wine-DPI: Vorwert für %s in %s unlesbar, Zeile übergangen", prefix.c_str(), restoreFile().c_str());
     }
-    int value = kNoRestoreEntry;
-    char line[4096];
-    while (value == kNoRestoreEntry && fgets(line, sizeof line, f)) {
-        const RestoreLine entry = splitRestoreLine(line);
-        if (entry.hasTab && entry.prefix == prefix) {
-            parseDpiText(entry.dpiText, DpiParse::Lenient, &value);
-        }
-    }
-    fclose(f);
-    return value;
+    return dpi;
 }
 
 // Merkt sich den Vorwert (Zeile "Prefix<Tab>DPI", kWineDpiUnset = war nicht gesetzt). Steht der

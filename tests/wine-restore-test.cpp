@@ -28,16 +28,22 @@ void testSplit()
 void testParse()
 {
     int dpi = 0;
-    expect(parseDpiText("192", DpiParse::Strict, &dpi) && dpi == 192, "strikt: Zahl");
-    expect(parseDpiText("-1", DpiParse::Strict, &dpi) && dpi == kWineDpiUnset, "strikt: -1");
-    expect(!parseDpiText("", DpiParse::Strict, &dpi), "strikt: leer scheitert");
-    expect(!parseDpiText("abc", DpiParse::Strict, &dpi), "strikt: Text scheitert");
-    expect(!parseDpiText("12abc", DpiParse::Strict, &dpi), "strikt: Rest scheitert");
-    expect(parseDpiText("192", DpiParse::Lenient, &dpi) && dpi == 192, "locker: Zahl");
-    expect(parseDpiText("-1\n", DpiParse::Lenient, &dpi) && dpi == kWineDpiUnset, "locker: -1 mit Zeilenende");
-    expect(parseDpiText("abc", DpiParse::Lenient, &dpi) && dpi == 0, "locker: Text wird 0");
-    expect(parseDpiText("", DpiParse::Lenient, &dpi) && dpi == 0, "locker: leer wird 0");
-    expect(parseDpiText("12abc", DpiParse::Lenient, &dpi) && dpi == 12, "locker: Zahl vorn zählt");
+    expect(parseDpiText("192", &dpi) && dpi == 192, "Zahl");
+    expect(parseDpiText("-1", &dpi) && dpi == kWineDpiUnset, "-1");
+    expect(!parseDpiText("", &dpi), "leer scheitert");
+    expect(!parseDpiText("abc", &dpi), "Text scheitert");
+    expect(!parseDpiText("12abc", &dpi), "Rest scheitert");
+}
+
+void testFind()
+{
+    bool bad = true;
+    expect(findRestoreDpi("/b\t96\n/a\t192\n", "/a", &bad) == 192 && !bad, "Vorwert gefunden");
+    expect(findRestoreDpi("/a\t-1\n", "/a", &bad) == kWineDpiUnset && !bad, "Vorwert: war nicht gesetzt");
+    expect(findRestoreDpi("/b\t96\n", "/a", &bad) == kNoRestoreEntry && !bad, "kein Eintrag");
+    expect(findRestoreDpi("/a\tabc\n", "/a", &bad) == kNoRestoreEntry && bad, "unlesbar: gilt als kein Eintrag");
+    expect(findRestoreDpi("/a\t\n", "/a", &bad) == kNoRestoreEntry && bad, "leerer Wert: gilt als kein Eintrag");
+    expect(findRestoreDpi("/a\tabc\n/a\t144\n", "/a", &bad) == 144 && !bad, "spätere gültige Zeile zählt");
 }
 
 } // namespace
@@ -72,6 +78,7 @@ int main()
 
     testSplit();
     testParse();
+    testFind();
 
     printf("%s\n", failures ? "FEHLGESCHLAGEN" : "alles ok");
     return failures ? 1 : 0;

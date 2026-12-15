@@ -1,13 +1,14 @@
 // Wine-DPI zurücksetzen: Auswertung der Datei mit den Vorwerten ("Prefix<Tab>DPI" je Zeile,
 // geschrieben von wine_dpi.cpp), rein gerechnet ohne Wine und Dateisystem. Das Zurücksetzen
 // selbst übergibt der Aufrufer als Funktion; tools/wine-dpi-restore.cpp ruft Wine auf,
-// tests/wine-restore-test.cpp zählt nur. Das Lesen einer Zeile nutzt auch wine_dpi.cpp. Eigene
+// tests/wine-restore-test.cpp zählt nur. Das Lesen nutzt auch wine_dpi.cpp. Eigene
 // Datei, damit der Test sie ohne Wine baut.
 #pragma once
 
 #include <cerrno>
 #include <cstdlib>
 #include <functional>
+#include <sstream>
 #include <string>
 
 constexpr int kWineDpiUnset = -1;    // LogPixels war nicht gesetzt (Vorwert in der Datei)
@@ -38,18 +39,9 @@ inline RestoreLine splitRestoreLine(const std::string &line)
     return {line.substr(0, tab), line.substr(tab + 1), true};
 }
 
-// Strict: nur eine ganze Zahl gilt, sonst false (die Zeile bleibt dann für den nächsten Lauf).
-// Lenient: wie atoi, Unlesbares wird 0. Die Bibliothek liest lenient, das Werkzeug strict;
-// beides ist das Verhalten vor dem Zusammenführen und bleibt bewusst verschieden.
-enum class DpiParse { Strict, Lenient };
-
-inline bool parseDpiText(const std::string &text, DpiParse mode, int *dpi)
+// Nur eine ganze Zahl gilt, sonst false.
+inline bool parseDpiText(const std::string &text, int *dpi)
 {
-    if (mode == DpiParse::Lenient) {
-        *dpi = atoi(text.c_str());
-        return true;
-    }
-
     char *end = nullptr;
     errno = 0;
     const long value = strtol(text.c_str(), &end, 10);
@@ -58,6 +50,29 @@ inline bool parseDpiText(const std::string &text, DpiParse mode, int *dpi)
     }
     *dpi = int(value);
     return true;
+}
+
+// Gemerkter Vorwert des Prefix in der Datei, sonst kNoRestoreEntry. Eine Zeile mit unlesbarem
+// Wert zählt nicht; *unreadable sagt, dass es nur eine solche gab.
+inline int findRestoreDpi(const std::string &content, const std::string &prefix, bool *unreadable)
+{
+    *unreadable = false;
+    std::istringstream lines(content);
+    std::string line;
+    while (std::getline(lines, line)) {
+        const RestoreLine entry = splitRestoreLine(line);
+        if (!entry.hasTab || entry.prefix != prefix) {
+            continue;
+        }
+
+        int dpi = 0;
+        if (parseDpiText(entry.dpiText, &dpi)) {
+            *unreadable = false;
+            return dpi;
+        }
+        *unreadable = true;
+    }
+    return kNoRestoreEntry;
 }
 
 // Geht alle Zeilen durch und liefert die, die stehen bleiben (mit Zeilenende). Eine Zeile ohne

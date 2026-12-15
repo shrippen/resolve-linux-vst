@@ -36,7 +36,7 @@ RestoreResult resetOne(const std::string &prefix, const std::string &dpiText)
     }
 
     int dpi = 0;
-    if (parseDpiText(dpiText, DpiParse::Strict, &dpi) && restoreWineDpi(prefix, dpi)) {
+    if (parseDpiText(dpiText, &dpi) && restoreWineDpi(prefix, dpi)) {
         const std::string shown = dpi == kWineDpiUnset ? "default" : dpiText;
         fprintf(stderr, "%sWine DPI in %s back to %s\n", kMsgPrefix, prefix.c_str(), shown.c_str());
         return RestoreResult::Done;
