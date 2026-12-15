@@ -11,9 +11,52 @@ BUILD ?= build
 
 VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.cpp src/vst3_module.cpp src/vst3_params.cpp
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
-NRAWHDR  := src/nraw_decode.h src/nraw_frame.h src/nraw_pool.h src/nraw_gpu.h src/nraw_curves.h src/nraw_decision.h src/nraw_probe.h src/nraw_watch.h src/log.h
-VST3HDR  := src/vst3_adapter.h src/vst3_host.h src/vst3_module.h src/vst3_params.h
 SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
+
+# Programme ohne -fPIC (alles außer der Bibliothek)
+CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
+
+# Ein Programm = eine Objektdatei je Quelle unter $(BUILD)/obj/<Name>/, jedes Programm mit
+# eigenen Flags. Die Header-Abhängigkeiten schreibt der Compiler (-MMD -MP, .d neben dem .o).
+# Je Programm <N>: SRC_<N> (Quellen), FLAGS_<N> (Compiler und Linker), LIBS_<N>, PIC_<N> (nicht
+# leer: mit -fPIC und LDFLAGS), VST3_<N> (nicht leer: braucht build/include/pluginterfaces).
+define PROGRAM
+OBJ_$(1) := $$(patsubst %.cpp,$(BUILD)/obj/$(1)/%.o,$$(SRC_$(1)))
+$$(OBJ_$(1)): $(BUILD)/obj/$(1)/%.o: %.cpp $$(if $$(VST3_$(1)),| $(BUILD)/include/pluginterfaces)
+	@mkdir -p $$(dir $$@)
+	$$(CXX) $$(if $$(PIC_$(1)),$$(CXXFLAGS),$$(CXXFLAGS_BIN)) $$(FLAGS_$(1)) -MMD -MP -c -o $$@ $$<
+$(BUILD)/$(1): $$(OBJ_$(1))
+	$$(CXX) $$(if $$(PIC_$(1)),$$(CXXFLAGS) $$(LDFLAGS),$$(CXXFLAGS_BIN)) $$(FLAGS_$(1)) -o $$@ $$(OBJ_$(1)) $$(LIBS_$(1))
+-include $$(OBJ_$(1):.o=.d)
+endef
+
+# Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
+# tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test nraw-guard-test nraw-curves-test nraw-decision-test nev-test aac-test drag-pos-test
+# Mit privaten Prüfdaten, nicht in `make test`.
+LOCAL_TESTS := nraw-test
+
+EXTRA_process-test := src/process.cpp
+# Ohne weggelassene Kopien, damit ein Zeiger in eine Kopie auffällt.
+FLAGS_process-test := -fno-elide-constructors
+EXTRA_sites-test := src/sites.cpp
+EXTRA_patch-test := src/patch.cpp src/log.cpp src/sites.cpp
+EXTRA_plugin-conf-test := src/plugin_conf.cpp
+# Baut die VST3-Quellen wie vst3-classes.
+EXTRA_vst3-params-test := $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp
+FLAGS_vst3-params-test := $(VST3INC)
+LIBS_vst3-params-test := $(LDLIBS)
+VST3_vst3-params-test := 1
+EXTRA_nraw-guard-test := $(NRAWSRC) src/log.cpp
+FLAGS_nraw-guard-test := -pthread
+LIBS_nraw-guard-test := $(LDLIBS)
+FLAGS_nraw-curves-test := -Isrc
+FLAGS_nraw-decision-test := -Isrc
+EXTRA_nraw-test := $(NRAWSRC) src/log.cpp
+FLAGS_nraw-test := -pthread
+LIBS_nraw-test := $(LDLIBS)
+
+$(foreach t,$(TESTS) $(LOCAL_TESTS),$(eval SRC_$(t) := tests/$(t).cpp $(EXTRA_$(t))))
 
 # N-RAW auf der GPU: eigene Bibliothek, nur mit nvcc zur Bauzeit (Kernel als PTX, compute_75 als
 # Untergrenze: der Treiber übersetzt für die jeweilige Karte). Ohne nvcc entfällt sie, die
@@ -34,8 +77,8 @@ $(BUILD)/nraw_cuda.ptx: src/nraw_cuda.cu src/nraw_cuda_entropy.cuh src/nraw_gpu.
 	@mkdir -p $(BUILD)
 	$(NVCC) -ptx -arch=compute_75 -std=c++17 -o $@ $<
 
-$(CUDA_LIB): src/nraw_cuda.cpp src/nraw_gpu.h $(BUILD)/nraw_cuda.ptx
-	$(CXX) $(CXXFLAGS) -I$(CUDA_INC) -DNRAW_PTX_PATH='"$(abspath $(BUILD)/nraw_cuda.ptx)"' -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -o $@ src/nraw_cuda.cpp -ldl
+$(CUDA_LIB): src/nraw_cuda.cpp $(BUILD)/nraw_cuda.ptx
+	$(CXX) $(CXXFLAGS) -MMD -MP -I$(CUDA_INC) -DNRAW_PTX_PATH='"$(abspath $(BUILD)/nraw_cuda.ptx)"' -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -o $@ src/nraw_cuda.cpp -ldl
 
 # Die Header binden sich als "pluginterfaces/..." ein: Verweis unter build/include.
 $(BUILD)/include/pluginterfaces:
@@ -43,118 +86,47 @@ $(BUILD)/include/pluginterfaces:
 	@mkdir -p $(BUILD)/include
 	ln -sfn $(abspath $(VST3)) $@
 
-$(BUILD)/libresolve-linux-vst.so: $(SOURCES) src/vst2.h src/log.h src/sites.h src/patch.h src/nraw.h $(NRAWHDR) src/editor_size.h src/editor_rect.h src/editor_frame.h src/scale.h src/plugin_conf.h src/process.h src/wine_dpi.h src/wine_base.h src/wine_reg.h src/wine_restore.h src/nev_names.h src/aac_config.h src/drag_pos.h $(VST3HDR) src/exports.map | $(BUILD)/include/pluginterfaces
-	$(CXX) $(CXXFLAGS) $(VST3INC) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
+# Die Bibliothek: mit -fPIC, versteckten Symbolen und Exportliste.
+SRC_libresolve-linux-vst.so := $(SOURCES)
+FLAGS_libresolve-linux-vst.so := $(VST3INC) -pthread
+LIBS_libresolve-linux-vst.so := $(LDLIBS)
+PIC_libresolve-linux-vst.so := 1
+VST3_libresolve-linux-vst.so := 1
+$(BUILD)/libresolve-linux-vst.so: src/exports.map
 
-$(BUILD)/vst3-classes: tools/vst3-classes.cpp $(VST3SRC) src/log.cpp src/vst2.h src/log.h $(VST3HDR) | $(BUILD)/include/pluginterfaces
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) $(VST3INC) -o $@ tools/vst3-classes.cpp $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp $(LDLIBS)
+SRC_vst3-classes := tools/vst3-classes.cpp $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp
+FLAGS_vst3-classes := $(VST3INC)
+LIBS_vst3-classes := $(LDLIBS)
+VST3_vst3-classes := 1
 
 # Setzt die Wine-DPI nach Resolve zurück (vom Starter aufgerufen). Derselbe Wine-Aufruf wie die
 # Bibliothek (src/wine_reg.cpp), ohne die Entscheidung in Resolve (src/wine_dpi.cpp).
-WINE_RESTORE_SRC := tools/wine-dpi-restore.cpp src/wine_reg.cpp src/log.cpp
-$(BUILD)/wine-dpi-restore: $(WINE_RESTORE_SRC) src/wine_reg.h src/wine_restore.h src/log.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ $(WINE_RESTORE_SRC) $(LDLIBS)
+SRC_wine-dpi-restore := tools/wine-dpi-restore.cpp src/wine_reg.cpp src/log.cpp
+LIBS_wine-dpi-restore := $(LDLIBS)
 
 # Prüft ohne Resolve, ob die Stellen für den Lader noch passen (resolve-linux-vst check).
-$(BUILD)/resolve-check: tools/resolve-check.cpp src/sites.cpp src/sites.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tools/resolve-check.cpp src/sites.cpp
+SRC_resolve-check := tools/resolve-check.cpp src/sites.cpp
 
-# Test der Mustersuche an selbst gebautem Code (ohne Resolve, läuft auch in der CI).
-$(BUILD)/sites-test: tests/sites-test.cpp src/sites.cpp src/sites.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/sites-test.cpp src/sites.cpp
+$(foreach p,libresolve-linux-vst.so vst3-classes wine-dpi-restore resolve-check $(TESTS) $(LOCAL_TESTS),$(eval $(call PROGRAM,$(p))))
 
-# Test des Sprungs in Resolves Code (src/patch.cpp), an eigenem Speicher.
-$(BUILD)/patch-test: tests/patch-test.cpp src/patch.cpp src/patch.h src/log.cpp src/log.h src/sites.cpp src/sites.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/patch-test.cpp src/patch.cpp src/log.cpp src/sites.cpp
-
-# Test der Basis-DPI-Entscheidung (rein gerechnet, ohne Wine).
-$(BUILD)/wine-base-test: tests/wine-base-test.cpp src/wine_base.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/wine-base-test.cpp
-
-# Test der Editorgrößen-Rechnung (rein gerechnet, ohne Resolve und X11).
-$(BUILD)/editor-size-test: tests/editor-size-test.cpp src/editor_rect.h src/vst2.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/editor-size-test.cpp
-
-# Test der AAC-Angaben (AudioSpecificConfig bilden und lesen, rein gerechnet).
-$(BUILD)/aac-test: tests/aac-test.cpp src/aac_config.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/aac-test.cpp
-
-# Test der Positionsrechnung beim Ziehen zwischen Bildschirmen (rein gerechnet, ohne Qt).
-$(BUILD)/drag-pos-test: tests/drag-pos-test.cpp src/drag_pos.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/drag-pos-test.cpp
-
-# Test der N-RAW-Namen X.R3D <-> X.NEV (rein gerechnet).
-$(BUILD)/nev-test: tests/nev-test.cpp src/nev_names.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/nev-test.cpp
-
-# Ohne weggelassene Kopien, damit ein Zeiger in eine Kopie auffällt.
-$(BUILD)/process-test: tests/process-test.cpp src/process.cpp src/process.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -fno-elide-constructors -o $@ tests/process-test.cpp src/process.cpp
-
-# Test von plugins.conf und den eingebauten Vorgaben (eigene Datei in einem Temp-Ordner).
-$(BUILD)/plugin-conf-test: tests/plugin-conf-test.cpp src/plugin_conf.cpp src/plugin_conf.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/plugin-conf-test.cpp src/plugin_conf.cpp
-
-# Test der Abbildung VST3-Parameter -> VST2-Eigenschaften (baut die VST3-Quellen wie vst3-classes).
-$(BUILD)/vst3-params-test: tests/vst3-params-test.cpp $(VST3SRC) src/log.cpp src/vst2.h src/log.h $(VST3HDR) | $(BUILD)/include/pluginterfaces
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) $(VST3INC) -o $@ tests/vst3-params-test.cpp $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp $(LDLIBS)
-
-# Test der Auswertung der Vorwert-Datei der Wine-DPI (ohne Wine).
-$(BUILD)/wine-restore-test: tests/wine-restore-test.cpp src/wine_restore.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -o $@ tests/wine-restore-test.cpp
-
-# Test des N-RAW-Decoders mit künstlichen Puffern (ohne Prüfdaten).
-$(BUILD)/nraw-curves-test: tests/nraw-curves-test.cpp src/nraw_curves.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -Isrc -o $@ tests/nraw-curves-test.cpp
-
-$(BUILD)/nraw-decision-test: tests/nraw-decision-test.cpp src/nraw_decision.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -Isrc -o $@ tests/nraw-decision-test.cpp
-
-$(BUILD)/nraw-guard-test: tests/nraw-guard-test.cpp $(NRAWSRC) $(NRAWHDR)
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -pthread -o $@ tests/nraw-guard-test.cpp $(NRAWSRC) src/log.cpp $(LDLIBS)
-
-# Bitgenauer Test gegen fastticolib-Mitschnitte (private Prüfdaten, nicht in `make test`).
-$(BUILD)/nraw-test: tests/nraw-test.cpp $(NRAWSRC) $(NRAWHDR) $(CUDA_TARGET)
-	@mkdir -p $(BUILD)
-	$(CXX) $(filter-out -fPIC,$(CXXFLAGS)) -pthread -o $@ tests/nraw-test.cpp $(NRAWSRC) src/log.cpp $(LDLIBS)
+# Test des N-RAW-Decoders mit künstlichen Puffern (ohne Prüfdaten): nraw-curves-test,
+# nraw-decision-test, nraw-guard-test. nraw-test: bitgenau gegen fastticolib-Mitschnitte
+# (private Prüfdaten, nicht in `make test`).
+$(BUILD)/nraw-test: $(CUDA_TARGET)
 
 nraw-test: $(BUILD)/nraw-test
 	$(BUILD)/nraw-test
 
-test: $(BUILD)/process-test $(BUILD)/sites-test $(BUILD)/patch-test $(BUILD)/wine-base-test $(BUILD)/editor-size-test $(BUILD)/plugin-conf-test $(BUILD)/vst3-params-test $(BUILD)/wine-restore-test $(BUILD)/nraw-guard-test $(BUILD)/nraw-curves-test $(BUILD)/nraw-decision-test $(BUILD)/nev-test $(BUILD)/aac-test $(BUILD)/drag-pos-test
-	$(BUILD)/process-test
-	@mkdir -p $(BUILD)/process-names
-	for name in resolve VstScanner editor-test; do cp $(BUILD)/process-test $(BUILD)/process-names/$$name && $(BUILD)/process-names/$$name || exit 1; done
-	$(BUILD)/sites-test
-	$(BUILD)/patch-test
-	$(BUILD)/wine-base-test
-	$(BUILD)/editor-size-test
-	$(BUILD)/plugin-conf-test
-	$(BUILD)/vst3-params-test
-	$(BUILD)/wine-restore-test
-	$(BUILD)/nraw-guard-test
-	$(BUILD)/nraw-curves-test
-	$(BUILD)/nraw-decision-test
-	$(BUILD)/nev-test
-	$(BUILD)/aac-test
-	$(BUILD)/drag-pos-test
-	tests/launcher-test.sh
+# Ein Aufruf je Test; process-test läuft zusätzlich unter den Namen, nach denen Resolve fragt.
+define NEWLINE
+
+
+endef
+RUN_NAMES := resolve VstScanner editor-test
+run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test,$(1)),@mkdir -p $(BUILD)/process-names$(NEWLINE)for name in $(RUN_NAMES); do cp $(BUILD)/process-test $(BUILD)/process-names/$$name && $(BUILD)/process-names/$$name || exit 1; done$(NEWLINE))
+
+test: $(addprefix $(BUILD)/,$(TESTS))
+	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh
 	tests/scripts-test.sh
 
 # Plugin-Test mit Waves über yabridge (nur lokal, sonst übersprungen).
@@ -182,7 +154,8 @@ $(BUILD)/drag-app/drag-host: tests/drag-host.cpp
 
 # clean lässt den AAC-Decoder (FFmpeg-Build dauert) stehen, distclean nimmt alles.
 clean:
-	rm -f $(BUILD)/process-test $(BUILD)/libresolve-linux-vst.so $(BUILD)/vst3-classes $(BUILD)/resolve-check $(BUILD)/sites-test $(BUILD)/patch-test $(BUILD)/wine-base-test $(BUILD)/editor-size-test $(BUILD)/plugin-conf-test $(BUILD)/vst3-params-test $(BUILD)/wine-restore-test $(BUILD)/nraw-guard-test $(BUILD)/nraw-curves-test $(BUILD)/nraw-decision-test $(BUILD)/nraw-test $(BUILD)/wine-dpi-restore $(CUDA_LIB) $(BUILD)/nraw_cuda.ptx $(BUILD)/editor-test $(BUILD)/nev-test $(BUILD)/aac-test $(BUILD)/drag-pos-test
+	rm -f $(addprefix $(BUILD)/,libresolve-linux-vst.so vst3-classes resolve-check wine-dpi-restore nraw_cuda.ptx editor-test editor-test.d libresolve-linux-vst-nraw-cuda.d $(TESTS) $(LOCAL_TESTS)) $(CUDA_LIB)
+	rm -rf $(BUILD)/obj
 	rm -rf $(BUILD)/drag-app
 	rm -rf $(BUILD)/dist $(BUILD)/process-names
 
@@ -214,10 +187,12 @@ uninstall:
 # Testprogramm: Editor eines Plugins wie in Resolve öffnen und aufnehmen (braucht X11, ffmpeg).
 editor-test: $(BUILD)/editor-test
 
-$(BUILD)/editor-test: tools/editor-test.cpp src/vst2.h $(BUILD)/libresolve-linux-vst.so
-	$(CXX) -O2 -Wall -Wextra -o $@ $< -lX11 $$(pkg-config --cflags --libs glib-2.0) $(abspath $(BUILD)/libresolve-linux-vst.so) -Wl,-rpath,$(abspath $(BUILD))
+$(BUILD)/editor-test: tools/editor-test.cpp $(BUILD)/libresolve-linux-vst.so
+	$(CXX) -O2 -Wall -Wextra -MMD -MP -o $@ $< -lX11 $$(pkg-config --cflags --libs glib-2.0) $(abspath $(BUILD)/libresolve-linux-vst.so) -Wl,-rpath,$(abspath $(BUILD))
 
 .PHONY: editor-test
+
+-include $(BUILD)/editor-test.d $(BUILD)/libresolve-linux-vst-nraw-cuda.d
 
 # AAC-Decoder (src/aac.cpp): FFmpeg 6.0 wie in Resolve, nur libavcodec mit AAC. Lädt die
 # Quellen von ffmpeg.org, sonst vom BLFS-Spiegel (dieselbe Datei; ffmpeg.org ist von GitHub

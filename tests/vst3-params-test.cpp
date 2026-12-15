@@ -2,19 +2,12 @@
 // Läuft ohne Resolve und ohne Plugin (make test).
 #include "../src/vst2.h"
 #include "../src/vst3_params.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <string>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 // Schreibt `s` (nur ASCII) als UTF-16 in ein Feld fester Größe.
 template<size_t N>

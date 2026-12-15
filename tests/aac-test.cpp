@@ -2,19 +2,12 @@
 // das Lesen aus esds-Atom, ES-Descriptor oder nackter Config. Erwartungen sind die Werte, die
 // aac.cpp vor dem Auslagern lieferte. Läuft ohne Resolve (make test).
 #include "../src/aac_config.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <cstring>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 bool config(int rate, int channels, uint8_t b0, uint8_t b1)
 {

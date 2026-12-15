@@ -1,20 +1,13 @@
 // Test des N-RAW-Decoders ohne Prüfdaten: fremde, abgeschnittene und beschädigte Codestreams
 // ergeben Unsupported oder Corrupt und stürzen nicht ab (künstliche Puffer; make test).
 #include "../src/nraw_decode.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 constexpr size_t WIDTH = 4140;
 constexpr size_t HEIGHT = 2330;

@@ -3,6 +3,7 @@
 // aus den Befehlen berechnet werden (nicht aus festen Abständen) und dass mehrdeutige oder
 // veränderte Stellen abgelehnt werden. Läuft ohne Resolve (make test).
 #include "../src/sites.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <cstring>
@@ -10,14 +11,6 @@
 #include <vector>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 constexpr uintptr_t kBase = 0x400000;
 

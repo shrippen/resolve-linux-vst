@@ -3,6 +3,7 @@
 // Einfügen in eine selbst gebaute std::map-Tabelle. Läuft mit make test.
 #include "../src/log.h"
 #include "../src/patch.h"
+#include "expect.h"
 
 #include <sys/mman.h>
 #include <unistd.h>
@@ -16,14 +17,6 @@
 #include <vector>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 constexpr uintptr_t kDest = 0x1122334455667788;
 constexpr size_t kOffset = 0x10;

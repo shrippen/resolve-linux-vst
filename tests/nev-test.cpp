@@ -2,19 +2,12 @@
 // Schreibung, andere Schreibung. Erwartungen sind die Werte, die nev.cpp vor dem Auslagern
 // lieferte. Läuft ohne Resolve (make test).
 #include "../src/nev_names.h"
+#include "expect.h"
 
 #include <cstdio>
 #include <cstring>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 bool has(const char *name, const char *ext)
 {
