@@ -22,6 +22,8 @@ Grenzen dieses Audits: Der Code ist gelesen, nicht vollständig getestet. Gelauf
 ## Funde
 
 ### 1. Der Starter löscht den Ordner mit den Plugin-Verknüpfungen ungeprüft, und kein Test deckt diesen Teil ab
+Behoben: #70
+
 Der Starter sammelt alle Plugins und legt in einem Ordner Verknüpfungen für Resolve an. Ändert sich die Liste, löscht er den ganzen Ordner und baut ihn neu. Den Ort kann der Nutzer mit `RESOLVE_LINUX_VST_LINKS` selbst festlegen. Ob der Ordner wirklich vom Starter stammt, prüft er nicht. In einer Probe lag eine fremde Datei in so einem Ordner; nach `resolve-linux-vst link` war sie weg. Wer dort aus Versehen seinen eigenen Plugin-Ordner einträgt, verliert dessen Inhalt. Die README warnt davor nicht.
 
 Für diesen Teil gibt es keinen Test. Ungeprüft sind auch die Regeln für doppelte Namen, die Liste der ausgeblendeten Plugins und der Aufbau der VST3-Einträge, auf den sich Starter und Bibliothek geeinigt haben. `ARCHITECTURE.md` nennt diese Lücke nicht. Jede Änderung an der Plugin-Suche muss deshalb von Hand in Resolve geprüft werden.

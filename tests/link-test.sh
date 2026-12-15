@@ -119,7 +119,7 @@ run || status=$?
 check "nach Abbruch beim Löschen" "0 new.vst" "$status $(ls "$links" | grep new)"
 
 # Sind nach einem Abbruch keine Plugins mehr da, verschwinden auch die alten Verknüpfungen.
-printf '#!/bin/sh\n[ -e "${2%%/*}/eq.vst" ] && exit 1\nexec /bin/ln "$@"\n' >"$work/bin/ln"
+printf '#!/bin/sh\ncase $3 in */bundle) exit 1 ;; esac\nexec /bin/ln "$@"\n' >"$work/bin/ln"
 chmod +x "$work/bin/ln"
 /bin/rm "$work/bin/rm" "$work/a/new.so"
 vst2 a/zz.so
