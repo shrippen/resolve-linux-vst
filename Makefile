@@ -170,6 +170,14 @@ $(BUILD)/drag-app/resolve: tests/drag-app.cpp
 	@mkdir -p $(BUILD)/drag-app
 	$(CXX) -O2 -Wall -Wextra -fPIC -o $@ $< $$(pkg-config --cflags --libs Qt5Widgets)
 
+$(BUILD)/drag-app/drag-app.so: tests/drag-app.cpp
+	@mkdir -p $(BUILD)/drag-app
+	$(CXX) -O2 -Wall -Wextra -fPIC -shared -o $@ $< $$(pkg-config --cflags --libs Qt5Widgets)
+
+$(BUILD)/drag-app/drag-host: tests/drag-host.cpp
+	@mkdir -p $(BUILD)/drag-app
+	$(CXX) -O2 -Wall -Wextra -o $@ $< -ldl
+
 .PHONY: drag-test
 
 # clean lässt den AAC-Decoder (FFmpeg-Build dauert) stehen, distclean nimmt alles.

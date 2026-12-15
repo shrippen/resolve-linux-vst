@@ -2,13 +2,14 @@
 # Ziehen zwischen zwei skalierten Bildschirmen (nur lokal): startet ein unsichtbares KWin mit
 # zwei Bildschirmen und Xwayland, darin tests/drag-app.cpp mit Resolves eigenem Qt, und zieht
 # mit xdotool in beide Richtungen. Einmal mit Korrektur (src/drag.cpp), einmal ohne; ohne muss
-# es scheitern, sonst stellt der Test den Fehler nicht mehr nach.
+# es scheitern, sonst stellt der Test den Fehler nicht mehr nach. Dazu ein fremdes Programm, das
+# Qt erst mit dlopen lädt (tests/drag-host.cpp): Ziehen im selben Fenster muss dort weiter gehen.
 #
 #   tests/drag-screens.sh    Exit 0 = ok, 1 = Fehler, 77 = übersprungen
 set -euo pipefail
 
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
-app=$root/build/drag-app/resolve
+bin=$root/build/drag-app
 preload=$root/build/libresolve-linux-vst.so
 qt=${RESOLVE_DIR:-/opt/resolve}/libs
 slack=6 # Pixel: Qt rundet auf logische Pixel
@@ -39,16 +40,19 @@ drag() { # von nach log
 
 # Läuft im unsichtbaren KWin (zweiter Aufruf dieses Skripts).
 inside() {
-    local mode log pid direction result fail=0
+    local mode log pid direction result want fail=0
+    local -a command
     echo "Xft.dpi: 240" | xrdb -merge
     mapfile -t screens < <(xrandr 2>/dev/null | grep -oE '[0-9]+x[0-9]+\+[0-9]+\+[0-9]+')
     ((${#screens[@]} == 2)) || { echo "FEHLER  ${#screens[@]} Bildschirme statt 2"; exit 1; }
 
-    for mode in 1 0; do
+    for mode in 1 0 fremd; do
+        command=("$bin/resolve")
+        [[ $mode == fremd ]] && command=("$bin/drag-host" "$bin/drag-app.so")
         log=$work/app-$mode.log
         RESOLVE_LINUX_VST_DRAG=$mode RESOLVE_LINUX_VST_LOG=$work/lib-$mode.log LD_PRELOAD=$preload \
             LD_LIBRARY_PATH=$qt QT_QPA_PLATFORM=xcb QT_QPA_PLATFORM_PLUGIN_PATH=$qt/plugins/platforms \
-            QT_AUTO_SCREEN_SCALE_FACTOR=1 "$app" >"$log" 2>"$work/app-$mode.err" &
+            QT_AUTO_SCREEN_SCALE_FACTOR=1 "${command[@]}" >"$log" 2>"$work/app-$mode.err" &
         pid=$!
         for _ in {1..50}; do
             grep -q ready "$log" && break
@@ -61,7 +65,7 @@ inside() {
             if drag $direction "$log"; then result=drop; else result=refused; fi
             # Im selben Fenster klappt es immer, zwischen den Bildschirmen nur mit Korrektur.
             want=drop
-            [[ $mode == 0 && $direction != "0 0" ]] && want=refused
+            [[ $mode != 1 && $direction != "0 0" ]] && want=refused
             if [[ $result == "$want" ]]; then echo -n "ok      "; else echo -n "FEHLER  "; fail=1; fi
             echo "Korrektur $mode, Bildschirm ${direction/ / nach }: $result"
         done
@@ -81,7 +85,7 @@ for tool in kwin_wayland dbus-run-session Xwayland xdotool xrandr xrdb; do
 done
 [[ -f $qt/libQt5Gui.so.5 ]] || skip "kein Resolve ($qt)"
 pkg-config --exists Qt5Widgets || skip "keine Qt5-Header"
-make -s -C "$root" build/drag-app/resolve
+make -s -C "$root" build/drag-app/resolve build/drag-app/drag-app.so build/drag-app/drag-host
 
 work=$(mktemp -d -p "${TMPDIR:-$HOME/.cache}")
 trap 'rm -rf "$work"' EXIT

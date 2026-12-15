@@ -27,7 +27,6 @@
 
 namespace {
 
-constexpr const char *kQtVersion = "5.15.2";
 constexpr uint16_t kMouseMove = 5; // QEvent::MouseMove
 constexpr size_t kEventType = 16;  // QEvent::t
 constexpr size_t kScreenPos = 64;  // QMouseEvent::s, globale Position als zwei double
@@ -97,6 +96,23 @@ void fixPosition(const QtApi &qt, const void *drag, void *event)
     memcpy(field, pos, sizeof pos);
 }
 
+// Qts eigene Funktion. Resolve lädt Qt global, dort findet RTLD_NEXT sie. Programme, die das
+// Preload erben und Qt erst mit dlopen laden (Python mit PyQt5), haben es nicht global: dann die
+// schon geladene Bibliothek.
+void *original()
+{
+    if (void *f = dlsym(RTLD_NEXT, kSymDragFilter)) {
+        return f;
+    }
+
+    void *gui = dlopen("libQt5Gui.so.5", RTLD_LAZY | RTLD_NOLOAD);
+    void *f = gui ? dlsym(gui, kSymDragFilter) : nullptr;
+    if (!f) {
+        logMessage("Ziehen: Qts eigene Funktion fehlt, Ziehen geht hier nicht");
+    }
+    return f;
+}
+
 bool isMouseMove(const void *event)
 {
     uint16_t type;
@@ -118,12 +134,14 @@ public:
 bool QBasicDrag::eventFilter(QObject *object, QEvent *event)
 {
     using Filter = bool (*)(QBasicDrag *, QObject *, QEvent *);
-    static const auto next = reinterpret_cast<Filter>(dlsym(RTLD_NEXT, kSymDragFilter));
+    static const auto next = reinterpret_cast<Filter>(original());
     if (!next) {
         return false;
     }
 
     static const QtApi *qt = isResolveMain() ? loadQt() : nullptr;
+    // Nur die Bewegung: Beim Loslassen rechnet Qt zwar genauso falsch, das xcb-Plugin lässt aber an
+    // der Stelle der letzten Bewegung fallen und nutzt die Position nicht.
     if (qt && isMouseMove(event)) {
         fixPosition(*qt, this, event);
     }

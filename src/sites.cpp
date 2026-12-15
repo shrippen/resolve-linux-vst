@@ -257,6 +257,11 @@ uintptr_t ElfFile::symbol(const char *name, bool dynamic) const
     return 0;
 }
 
+bool ElfFile::contains(const char *text) const
+{
+    return ok() && memmem(base_, size_, text, strlen(text)) != nullptr;
+}
+
 bool ElfFile::imports(const char *name, const char *version) const
 {
     if (!base_)

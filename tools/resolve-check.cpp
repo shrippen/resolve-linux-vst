@@ -157,6 +157,9 @@ int main(int argc, char **argv)
     const char *qpa = "/libs/libQt5XcbQpa.so.5";
     report(ElfFile((dir + qpa).c_str()).imports(kSymDragFilter, "Qt_5_PRIVATE_API"), "%s%s imports %s (drag between screens)",
            dir.c_str(), qpa, kSymDragFilter);
+    const char *core = "/libs/libQt5Core.so.5";
+    report(ElfFile((dir + core).c_str()).contains(kQtVersionText), "%s%s is Qt %s (drag between screens)", dir.c_str(), core,
+           kQtVersion);
 
     checkResolve(dir + "/bin/resolve");
     checkNraw(dir + "/libs/REDR3D-x64.so");

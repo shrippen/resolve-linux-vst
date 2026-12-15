@@ -261,7 +261,7 @@ Example with factor 3 and the second screen at pixel 5760: the mouse at 6720 (pi
 
 `src/drag.cpp` replaces that function (the xcb plug-in calls it through the PLT), shifts the
 position in the mouse event so that Qt's conversion hits the pixel under the mouse, and calls
-Qt's own function. It reads one private member of `QBasicDrag`, so it works with exactly Qt
+Qt's own function. Programs that inherit the preload from Resolve pass through unchanged. It reads one private member of `QBasicDrag`, so it works with exactly Qt
 5.15.2 and otherwise only logs `Ziehen: Qt … statt 5.15.2`. `RESOLVE_LINUX_VST_DRAG=0` switches it
 off.
 

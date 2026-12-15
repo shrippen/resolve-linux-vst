@@ -60,7 +60,8 @@ private:
 
 } // namespace
 
-int main(int argc, char **argv)
+// Eigener Einstieg für tests/drag-host.cpp, das dieses Programm als Bibliothek lädt.
+extern "C" int runDragApp(int argc, char **argv)
 {
     QApplication app(argc, argv);
     int number = 0;
@@ -70,4 +71,9 @@ int main(int argc, char **argv)
     puts("ready");
     fflush(stdout);
     return app.exec();
+}
+
+int main(int argc, char **argv)
+{
+    return runDragApp(argc, argv);
 }
