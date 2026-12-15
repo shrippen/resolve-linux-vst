@@ -263,12 +263,12 @@ Example with factor 3 and the second screen at pixel 5760: the mouse at 6720 (pi
 
 `src/drag.cpp` replaces that function (the xcb plug-in calls it through the PLT), shifts the
 position in the mouse event so that Qt's conversion hits the pixel under the mouse, and calls
-Qt's own function. Programs that inherit the preload from Resolve pass through unchanged. It reads one private member of `QBasicDrag`, so it works with exactly Qt
-5.15.2 and otherwise only logs `Ziehen: Qt … statt 5.15.2`. `RESOLVE_LINUX_VST_DRAG=0` switches it
-off.
+Qt's own function. Programs that inherit the preload from Resolve pass through unchanged. It reads
+one private member of `QBasicDrag`, so it works with exactly Qt 5.15.2 and otherwise only logs
+`Ziehen: Qt … statt 5.15.2`. `RESOLVE_LINUX_VST_DRAG=0` switches it off.
 
 `make drag-test` drags in both directions in an invisible KWin with two screens, with Resolve's
-Qt, with and without the correction (local only, needs Resolve, KWin, Xwayland, xdotool and the
+Qt, with and without the correction and as another program that loads Qt later (local only, needs Resolve, KWin, Xwayland, xdotool and the
 Qt 5 headers; skipped otherwise).
 
 ## Finding the hooks again
@@ -280,7 +280,7 @@ Qt 5 headers; skipped otherwise).
 | AAC track switch, decoder open, codec table in `resolve` (stripped) | byte patterns in `src/sites.cpp` | the compiler generates that code differently |
 | `avcodec_find_decoder`, `av_parser_init`, `avformat_write_header` | dynamic symbols, versions `LIBAVCODEC_60` / `LIBAVFORMAT_60` | Resolve ships another FFmpeg major version or stops calling them itself |
 | `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
-| Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale of the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
+| Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale and automatic Wine DPI then use the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |
 
 `resolve-linux-vst check` (`build/resolve-check`) checks all of them without starting Resolve. At start

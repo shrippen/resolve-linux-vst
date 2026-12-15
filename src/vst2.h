@@ -38,7 +38,7 @@ constexpr int32_t kEffectMagic = 0x56737450; // 'VstP'
 
 // VST2-Konstanten (Opcodes, Flags), wie in aeffectx.h.
 enum {
-    effOpen = 0, effClose = 1, effSetProgram = 2, effGetProgram = 3, effGetProgramName = 5,
+    effOpen = 0, effClose = 1, effGetProgram = 3, effGetProgramName = 5,
     effGetParamLabel = 6, effGetParamDisplay = 7, effGetParamName = 8, effSetSampleRate = 10,
     effSetBlockSize = 11, effMainsChanged = 12, effEditGetRect = 13, effEditOpen = 14,
     effEditClose = 15, effEditIdle = 19, effGetChunk = 23, effSetChunk = 24, effCanBeAutomated = 26,
@@ -82,7 +82,7 @@ struct VstPinProperties {
     char future[48];
 };
 enum { kVstPinIsActive = 1 << 0, kVstPinIsStereo = 1 << 1 };
-enum { kSpeakerArrUserDefined = -2, kSpeakerArrEmpty = -1, kSpeakerArrMono = 0, kSpeakerArrStereo = 1 };
+enum { kSpeakerArrUserDefined = -2, kSpeakerArrMono = 0, kSpeakerArrStereo = 1 };
 static_assert(sizeof(VstPinProperties) == 128, "VstPinProperties");
 static_assert(offsetof(VstPinProperties, arrangementType) == 68, "VstPinProperties");
 

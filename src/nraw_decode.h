@@ -1,7 +1,8 @@
 // Decoder für Nikon N-RAW (TicoRAW, JPEG-XS-Variante): ein Bild ganz auf der GPU (nraw_gpu.h),
 // oder, wenn sie fehlt, besetzt ist oder das Bild ablehnt, ganz auf der CPU. Beide Wege geben
-// dasselbe Bild. Kennt weder Resolve noch RED; sein GPU-Teil schreibt ins Log (log.h), Tests
-// bauen log.cpp mit. Bitgenau gegen die Ausgabe von fastticolib geprüft (tests/nraw-test.cpp).
+// dasselbe Bild. Kennt weder Resolve noch RED; sein GPU-Teil schreibt ins Log (log.h) und
+// sucht den Ordner der Bibliothek (process.h), Tests bauen log.cpp und process.cpp mit. Bitgenau
+// gegen die Ausgabe von fastticolib geprüft (tests/nraw-test.cpp).
 // Alles, was vom geprüften Aufbau abweicht, ergibt Unsupported.
 #pragma once
 

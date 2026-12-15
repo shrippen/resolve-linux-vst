@@ -91,7 +91,7 @@ private:
 
 namespace {
 
-// Was jeder Weg vor dem Start des Plugins wissen muss.
+// Was wrapEditor nach dem Laden braucht; bestimmt vor dem Start des Plugins.
 struct Prepared {
     Names names;
     double zoom;

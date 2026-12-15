@@ -34,7 +34,7 @@ Bytes packed(const Bytes &comp, const Bytes &ctrl)
 bool unpack(const Bytes &src, size_t size, vst3::StateParts *parts)
 {
     static Bytes exact;
-    exact.assign(src.begin(), src.begin() + long(size));
+    exact = Bytes(src.begin(), src.begin() + long(size)); // nicht assign: das behielte den größeren Block
     return vst3::unpackState(exact.data(), long(exact.size()), parts);
 }
 
