@@ -5,6 +5,8 @@
 // meldet, ob alle Stellen noch passen.
 #pragma once
 
+#include <dlfcn.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -83,7 +85,7 @@ constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6
 constexpr const char *kQtVersion = RESOLVE_QT_VERSION;
 constexpr const char *kQtVersionText = "This is the QtCore library version Qt " RESOLVE_QT_VERSION " ";
 
-// Funktionen aus Resolves Qt, die die Bibliothek beim Namen ruft (findQt, qt.h).
+// Funktionen aus Resolves Qt, die die Bibliothek beim Namen ruft (findQt).
 constexpr const char *kQtVersionFn = "qVersion";
 constexpr const char *kQtPrimaryScreen = "_ZN15QGuiApplication13primaryScreenEv";
 constexpr const char *kQtScreenAt = "_ZN15QGuiApplication8screenAtERK6QPoint";
@@ -99,6 +101,14 @@ constexpr const char *kQtTopLevel = "_ZNK7QWidget6windowEv";
 constexpr const char *kQtCoreSymbols[] = {kQtVersionFn};
 constexpr const char *kQtGuiSymbols[] = {kQtPrimaryScreen, kQtScreenAt, kQtScreenRatio, kQtWindowRatio, kQtScreenScale, kQtWindowScale};
 constexpr const char *kQtWidgetsSymbols[] = {kQtFindWidget, kQtWidgetHandle, kQtTopLevel};
+
+// Sucht eine davon im laufenden Prozess; false, wenn das Programm sie nicht geladen hat.
+template<typename T>
+bool findQt(T &f, const char *name)
+{
+    f = reinterpret_cast<T>(dlsym(RTLD_DEFAULT, name));
+    return f != nullptr;
+}
 
 // Symbole im VstScanner (.symtab des Executables), die die Bibliothek umleitet oder braucht.
 // Eine Liste für Lader, Scanner-Teil und resolve-check: Benennt Blackmagic eine um, ändert

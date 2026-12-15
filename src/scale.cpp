@@ -1,10 +1,10 @@
 #include "scale.h"
 
 #include <cstdlib>
+#include <cstring>
 
 #include "log.h"
 #include "process.h"
-#include "qt.h"
 #include "sites.h"
 
 namespace {
@@ -20,7 +20,7 @@ struct QtApi {
     bool screen; // alles für den des Hauptbildschirms da
 };
 
-// Außerhalb von Resolve (VstScanner, editor-test) fehlt Qt immer, dort ohne Meldung.
+// resolve und VstScanner linken Qt, dort ist ein Fehlen zu melden; editor-test hat nie Qt.
 QtApi loadQt()
 {
     QtApi qt{};
@@ -28,7 +28,8 @@ QtApi loadQt()
                          & findQt(qt.topLevel, kQtTopLevel);
     qt.window = findQt(qt.windowRatio, kQtWindowRatio) && widgets;
     qt.screen = findQt(qt.primaryScreen, kQtPrimaryScreen) & findQt(qt.screenRatio, kQtScreenRatio);
-    if (isResolveMain() && !(qt.window && qt.screen)) {
+    const bool linksQt = loadsLikeResolve() && strcmp(programName(), kProgEditorTest) != 0;
+    if (linksQt && !(qt.window && qt.screen)) {
         logMessage("Skalierung: Qt-Funktionen fehlen, Editorgrößen können falsch sein (resolve-linux-vst check)");
     }
     return qt;

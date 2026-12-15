@@ -21,7 +21,6 @@
 #include "drag_pos.h"
 #include "log.h"
 #include "process.h"
-#include "qt.h"
 #include "sites.h"
 
 #define EXPORT __attribute__((visibility("default"), used))

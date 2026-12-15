@@ -20,7 +20,6 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/editor_frame.cpp`, `src/editor_frame.h` | Editor size: talks to the window system (xcb, loaded at run time) and sets the sub-windows of an editor window to a size; one function out. |
 | `src/editor_rect.h` | Editor size: the rounding and scaling of window sizes, pure, so `tests/` can run it. |
 | `src/scale.cpp`, `src/scale.h` | Resolve's scale factor (Qt, per window, or `RESOLVE_LINUX_VST_EDITOR_SCALE`); below editor size and Wine DPI, which both use it. |
-| `src/qt.h` | Finds a function of Resolve's Qt by name in the running process (names in `sites.h`); used by `scale` and `drag`, no feature. |
 | `src/scanner.cpp` | Scanner and number format: the categories Resolve's scanner reads and `LC_NUMERIC` at start; a feature of its own. |
 | `src/wine_base.h` | Wine DPI: the decision which base DPI a Wine session has and whether to reset first, pure, so `tests/` can run it. |
 | `src/wine_dpi.cpp`, `src/wine_dpi.h` | Wine DPI: sets the DPI of a Windows plug-in's Wine prefix before it loads and tells the loader how far Wine scales it. |
@@ -38,11 +37,11 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/drag.cpp`, `src/drag_pos.h` | Dragging between Resolve's windows on two scaled screens: corrects the mouse position Qt 5.15.2 computes (the arithmetic is pure, in `drag_pos.h`, so `tests/` can run it); a feature of its own. |
 | `src/log.cpp`, `src/log.h` | The log: one function that writes a line with time and process; opens the log file when the loader asks, otherwise the caller sets the file. |
 | `src/patch.cpp`, `src/patch.h` | Writes a jump into Resolve's code (with a trampoline to the original where needed), redirects the scanner's functions by name (found through `sites`), and reads and inserts into the C++ tables (`std::map`) the scanner and AAC use; no feature. |
-| `src/sites.cpp`, `src/sites.h` | Finds the places in Resolve's code and in its RED SDK library by byte patterns and holds the names of the functions the library redirects in VstScanner. Knows Resolve's binaries, no feature. |
+| `src/sites.cpp`, `src/sites.h` | Finds the places in Resolve's code and in its RED SDK library by byte patterns and holds the names of the functions the library redirects in VstScanner or calls in Resolve's Qt. Knows Resolve's binaries, no feature. |
 | `src/exports.map` | The list of functions the library replaces in Resolve. What is not listed here has no effect. |
 | `src/vst2.h` | The VST2 interface, shared by loader and adapter: structures, command numbers, the adapter's entry points. |
 | `tools/*.cpp` | Programs built from `src/`: `resolve-check` (do the patterns still match?), `vst3-classes` (list the plug-ins of a bundle), `wine-dpi-restore` (set the Wine DPI back from the file of previous values, through `src/wine_reg.cpp`, its log on stderr), `editor-test` (open a plug-in window without Resolve). Also the patch the AAC decoder's FFmpeg is built with. |
-| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, the nine values of the call into RED, AAC configuration, N-RAW names, the drag position, the saved VST3 state) and three local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`), plug-ins with `wine-dpi.sh` (`make plugin-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
+| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, the nine values of the call into RED, AAC configuration, N-RAW names, the drag position, the saved VST3 state, the message when Qt functions for the editor scale are missing) and three local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`), plug-ins with `wine-dpi.sh` (`make plugin-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
 | `install.sh`, `start.sh`, `Makefile` | Install, start from the source folder, build, release tarball (`make dist`). |
 | `third_party/vst3_pluginterfaces` | The VST3 interface headers (submodule), unchanged. |
 | `docs/`, `scripts/`, `tools/structure-check.py` | Landing page and internals; release notes; the structure check (synced copy). |
@@ -66,7 +65,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
         └──────────────┬──────────────┴─────────────────┘
                        ▼
        shared: sites (find places), writing into Resolve's code,
-               log, "which program is this?", Qt functions by name         below all
+               log, "which program is this?"                              below all
 
  two more features beside these five: the changes to Resolve's scanner and number format,
  and dragging between screens

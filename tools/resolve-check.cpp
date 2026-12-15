@@ -5,8 +5,8 @@
 //   build/resolve-check [Resolve-Ordner]    (Standard /opt/resolve)
 //
 // Geprüft wird alles, was nicht über Standard-Symbole läuft: die Symbole des VST-Laders in
-// libFairlightPage.so und im VstScanner und die AAC-Stellen im Executable resolve (dieselbe
-// Mustersuche wie beim Start, src/sites.cpp). Was sich erst zur Laufzeit zeigt (Inhalt der
+// libFairlightPage.so und im VstScanner, die Qt-Funktionen, die die Bibliothek beim Namen ruft,
+// und die AAC-Stellen im Executable resolve (dieselbe Mustersuche wie beim Start, src/sites.cpp). Was sich erst zur Laufzeit zeigt (Inhalt der
 // Codec-Tabelle), steht beim Start im Log. Exit-Code 1, wenn etwas fehlt.
 #include "../src/ffmpeg60.h"
 #include "../src/sites.h"
