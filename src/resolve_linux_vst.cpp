@@ -89,67 +89,84 @@ private:
     unsigned char loaded_;
 };
 
-AEffect *VSTPluginLoader::Load(const wchar_t *wpath, audioMasterCallback callback, bool &failed)
+namespace {
+
+// Was jeder Weg vor dem Start des Plugins wissen muss.
+struct Prepared {
+    Names names;
+    double zoom;
+};
+
+// VST3: Ordner Name.vst mit bundle und class, geladen über den Adapter (vst3.cpp).
+// Andere Ordner wie carla.vst/ sind keine Plugins.
+AEffect *loadVst3(const std::string &path, audioMasterCallback callback, Prepared *prepared)
 {
-    const std::string path = toUtf8(wpath);
-    logMessage("Load %s", path.c_str());
+    if (!isVst3Entry(path)) {
+        logMessage("  übersprungen: Ordner");
+        return nullptr;
+    }
+    const std::string bundle = vst3Bundle(path);
+    const std::string bundleName = bundle.substr(0, bundle.size() - 5); // ohne .vst3
+    prepared->names = {pluginName(path), pluginName(bundleName), pluginNameWithFolder(bundleName)};
+    prepared->zoom = syncWineDpi(prepared->names, winePrefixForBundle(bundle));
 
-    if (isDirectory(path)) {
-        // Ordner Name.vst mit bundle und class: VST3-Plugin über den Adapter (vst3.cpp).
-        // Andere Ordner wie carla.vst/ sind keine Plugins.
-        if (!isVst3Entry(path)) {
-            logMessage("  übersprungen: Ordner");
-            failed = true;
-            return nullptr;
-        }
-        const std::string bundle = vst3Bundle(path);
-        const std::string bundleName = bundle.substr(0, bundle.size() - 5); // ohne .vst3
-        const Names names{pluginName(path), pluginName(bundleName), pluginNameWithFolder(bundleName)};
-        const std::string prefix = winePrefixForBundle(bundle);
-        const double zoom = syncWineDpi(names, prefix);
-        setEditorHost(callback);
-        AEffect *effect = vst3Load(path, editorCallback);
-        if (!effect) {
-            failed = true;
-            return nullptr;
-        }
-        wrapEditor(effect, names, zoom);
-        loaded_ = 1;
+    setEditorHost(callback);
+    AEffect *effect = vst3Load(path, editorCallback);
+    if (effect) {
         logMessage("  ok, VST3 als AEffect %p", static_cast<void *>(effect));
-        return effect;
     }
+    return effect;
+}
 
-    // Der Scanner findet nur Namen auf *.vst, darum zeigen Symlinks Name.vst auf die echte
-    // .so. Mit dem echten Pfad laden: Bridges wie yabridge suchen ihre Dateien neben
-    // dem eigenen Pfad (Name.so → Name.dll).
-    std::string file = path;
-    if (char *real = realpath(path.c_str(), nullptr)) {
-        file = real;
-        free(real);
-        if (file != path)
-            logMessage("  → %s", file.c_str());
+// Der Scanner findet nur Namen auf *.vst, darum zeigen Symlinks Name.vst auf die echte
+// .so. Mit dem echten Pfad laden: Bridges wie yabridge suchen ihre Dateien neben
+// dem eigenen Pfad (Name.so → Name.dll).
+std::string realFile(const std::string &path)
+{
+    char *real = realpath(path.c_str(), nullptr);
+    if (!real) {
+        return path;
     }
-    const Names names{pluginName(file), pluginNameWithFolder(file)};
-    const std::string prefix = winePrefixFor(file);
-    const double zoom = syncWineDpi(names, prefix);
+    const std::string file = real;
+    free(real);
+    if (file != path) {
+        logMessage("  → %s", file.c_str());
+    }
+    return file;
+}
 
+// Öffnet die .so und sucht ihren Einstiegspunkt.
+VstEntry openVst2(const std::string &file)
+{
     int flags = RTLD_NOW | RTLD_LOCAL;
-    if (const char *deep = getenv("RESOLVE_LINUX_VST_DEEPBIND"); deep && *deep == '1')
+    if (const char *deep = getenv("RESOLVE_LINUX_VST_DEEPBIND"); deep && *deep == '1') {
         flags |= RTLD_DEEPBIND;
+    }
     void *handle = dlopen(file.c_str(), flags);
     if (!handle) {
         logMessage("  dlopen: %s", dlerror());
-        failed = true;
         return nullptr;
     }
 
     auto entry = reinterpret_cast<VstEntry>(dlsym(handle, "VSTPluginMain"));
-    if (!entry)
+    if (!entry) {
         entry = reinterpret_cast<VstEntry>(dlsym(handle, "main"));
+    }
     if (!entry) {
         logMessage("  kein VSTPluginMain/main, kein VST2-Plugin");
         dlclose(handle);
-        failed = true;
+    }
+    return entry;
+}
+
+AEffect *loadVst2(const std::string &path, audioMasterCallback callback, Prepared *prepared)
+{
+    const std::string file = realFile(path);
+    prepared->names = {pluginName(file), pluginNameWithFolder(file)};
+    prepared->zoom = syncWineDpi(prepared->names, winePrefixFor(file));
+
+    const VstEntry entry = openVst2(file);
+    if (!entry) {
         return nullptr;
     }
 
@@ -160,13 +177,27 @@ AEffect *VSTPluginLoader::Load(const wchar_t *wpath, audioMasterCallback callbac
         logMessage("  Einstiegspunkt lieferte %p, kein gültiger AEffect", static_cast<void *>(effect));
         // Handle bewusst offen lassen: manche Plugins hinterlassen nach einem
         // fehlgeschlagenen Start Threads oder atexit-Handler.
+        return nullptr;
+    }
+    logMessage("  ok, AEffect %p", static_cast<void *>(effect));
+    return effect;
+}
+
+} // namespace
+
+AEffect *VSTPluginLoader::Load(const wchar_t *wpath, audioMasterCallback callback, bool &failed)
+{
+    const std::string path = toUtf8(wpath);
+    logMessage("Load %s", path.c_str());
+
+    Prepared prepared{};
+    AEffect *effect = isDirectory(path) ? loadVst3(path, callback, &prepared) : loadVst2(path, callback, &prepared);
+    if (!effect) {
         failed = true;
         return nullptr;
     }
-
-    wrapEditor(effect, names, zoom);
+    wrapEditor(effect, prepared.names, prepared.zoom);
     loaded_ = 1;
-    logMessage("  ok, AEffect %p", static_cast<void *>(effect));
     return effect;
 }
 
