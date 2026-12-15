@@ -16,7 +16,6 @@
 
 #include <cstdio>
 #include <fstream>
-#include <sstream>
 #include <string>
 
 namespace {
@@ -36,7 +35,7 @@ RestoreResult resetOne(const std::string &prefix, const std::string &dpiText)
     }
 
     int dpi = 0;
-    if (parseDpiText(dpiText, DpiParse::Strict, &dpi) && restoreWineDpi(prefix, dpi)) {
+    if (parseDpiText(dpiText, &dpi) && restoreWineDpi(prefix, dpi)) {
         const std::string shown = dpi == kWineDpiUnset ? "default" : dpiText;
         fprintf(stderr, "%sWine DPI in %s back to %s\n", kMsgPrefix, prefix.c_str(), shown.c_str());
         return RestoreResult::Done;
@@ -57,12 +56,7 @@ int main(int argc, char **argv)
     }
     const std::string file = argv[1];
 
-    std::ifstream in(file);
-    std::stringstream content;
-    content << in.rdbuf();
-    const std::string keep = linesToKeep(content.str(), resetOne);
-    in.close();
-
+    const std::string keep = linesToKeep(readRestoreFile(file), resetOne);
     if (keep.empty()) {
         remove(file.c_str());
         return 0;
