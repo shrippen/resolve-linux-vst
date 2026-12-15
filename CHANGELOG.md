@@ -3,17 +3,33 @@
 The release notes of resolve-linux-vst, newest first. Each section is the text of the release on
 Gitea and GitHub and of its entry in `#changes` on the landing page (`docs/index.html`).
 
-## [Unreleased]
+## [2.0.1] — 2026-12-15
 
 ### English
 
+Dual Screen works on scaled displays: effects, sounds and clips can be dragged from one Resolve window to the other.
+
+#### Improved
+- `resolve-linux-vst check` also tests the functions for the editor scale and for dragging. If one is missing after a Resolve update, the log says so; until now plug-in windows just had the wrong size.
+
 #### Fixed
-- Dual Screen on scaled displays: effects, sounds and clips can be dragged from one Resolve window to the other. Until now Resolve showed the forbidden cursor there. `RESOLVE_LINUX_VST_DRAG=0` switches the correction off.
+- Dragging between Resolve's windows on two scaled screens showed the forbidden cursor, because Resolve's Qt computed the mouse position with the wrong screen. `RESOLVE_LINUX_VST_DRAG=0` switches the correction off.
+- A damaged line in the file of previous Wine DPI values counted as 0, so the old value was not restored. It is now skipped and the current value is remembered.
+
+All changes: https://github.com/shrippen/resolve-linux-vst/compare/v2.0.0...v2.0.1
 
 ### Deutsch
 
+Dual Screen geht auch auf skalierten Bildschirmen: Effekte, Töne und Clips lassen sich von einem Resolve-Fenster ins andere ziehen.
+
+#### Verbessert
+- `resolve-linux-vst check` prüft auch die Funktionen für die Editorgröße und das Ziehen. Fehlt eine nach einem Resolve-Update, steht es im Log; bisher hatten Plugin-Fenster dann nur die falsche Größe.
+
 #### Behoben
-- Dual Screen auf skalierten Bildschirmen: Effekte, Töne und Clips lassen sich von einem Resolve-Fenster ins andere ziehen. Bisher zeigte Resolve dort das Verbotszeichen. `RESOLVE_LINUX_VST_DRAG=0` schaltet die Korrektur ab.
+- Beim Ziehen zwischen Resolves Fenstern auf zwei skalierten Bildschirmen erschien das Verbotszeichen, weil Resolves Qt die Mausposition mit dem falschen Bildschirm berechnete. `RESOLVE_LINUX_VST_DRAG=0` schaltet die Korrektur ab.
+- Eine beschädigte Zeile in der Datei der alten Wine-DPI-Werte zählte als 0, der alte Wert kam dann nicht zurück. Sie wird jetzt übergangen und der aktuelle Wert neu gemerkt.
+
+Alle Änderungen: https://github.com/shrippen/resolve-linux-vst/compare/v2.0.0...v2.0.1
 
 ## [2.0.0] — 2026-11-27
 
