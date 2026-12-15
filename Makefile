@@ -132,6 +132,7 @@ run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test scale-test,$(1)),@m
 
 test: $(addprefix $(BUILD)/,$(TESTS))
 	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh
+	tests/link-test.sh
 	tests/categories-test.sh
 	tests/scripts-test.sh
 
