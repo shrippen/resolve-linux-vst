@@ -212,7 +212,7 @@ RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
 | `RESOLVE_BIN` | Resolve executable (default `/opt/resolve/bin/resolve`) |
 | `VST_PATH`, `VST3_PATH` | Plug-in search paths, separated by `:` |
 | `RESOLVE_LINUX_VST_LINKS` | Link folder for Resolve (default `~/.local/share/resolve-linux-vst/vst`); must be empty or made by the launcher, which rebuilds it when the plug-ins change |
-| `RESOLVE_LINUX_VST_LIB` | Path of another `libresolve-linux-vst.so` for the launcher to load (default: the one next to it) |
+| `RESOLVE_LINUX_VST_LIB` | Path of another `libresolve-linux-vst.so` for the launcher to load (default: the installed or built one); the AAC decoder and the CUDA library are looked up next to it |
 | `RESOLVE_LINUX_VST_LOG` | Log file (default `~/.local/state/resolve-linux-vst/resolve-linux-vst.log`, `-` = stderr) |
 | `RESOLVE_LINUX_VST_EDITOR_SCALE` | Fixed editor scale (default: Resolve's window factor, `1` = off) |
 | `RESOLVE_LINUX_VST_CONTENT_SCALE` | Scale sent to plug-ins: `auto`, a number, `0` = do not send |

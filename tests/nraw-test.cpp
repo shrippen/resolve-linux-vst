@@ -1,4 +1,4 @@
-// Prüft den N-RAW-Referenzdecoder bitgenau gegen Mitschnitte von fastticolib. Die Prüfdaten sind
+// Prüft den N-RAW-Decoder bitgenau gegen Mitschnitte von fastticolib. Die Prüfdaten sind
 // privat und nicht im Repo: $NRAW_FIXTURES (Standard ~/.local/share/resolve-linux-vst-fixtures) mit
 // lut.bin (int32 LE), iso800.in/.out, iso3200.in/.out, bright.in/.out (helles Motiv: Werte über
 // int16 nach der waagerechten Hebung), clip.in/.out (ausgebrannte Lichter, Ausgabe von RED). Läuft nicht in `make test`.
