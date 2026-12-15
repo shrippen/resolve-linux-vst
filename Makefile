@@ -127,6 +127,7 @@ run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test,$(1)),@mkdir -p $(B
 
 test: $(addprefix $(BUILD)/,$(TESTS))
 	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh
+	tests/categories-test.sh
 	tests/scripts-test.sh
 
 # Plugin-Test mit Waves über yabridge (nur lokal, sonst übersprungen).
