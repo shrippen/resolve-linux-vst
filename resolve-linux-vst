@@ -151,6 +151,14 @@ entries() {
     done
 }
 
+# Darf der Starter den Link-Ordner löschen? Nur, wenn er fehlt, leer ist oder die Liste .entries
+# des Starters enthält. RESOLVE_LINUX_VST_LINKS kann auf einen Ordner des Nutzers zeigen.
+owns_links() {
+    [[ -e $links || -L $links ]] || return 0
+    [[ -d $links ]] || return 1
+    [[ -f $links/.entries || -z $(ls -A "$links") ]]
+}
+
 # Legt den Link-Ordner neu an, wenn sich die Einträge geändert haben (Liste in .entries).
 link() {
     local list path source id n2=0 n3=0
@@ -159,8 +167,15 @@ link() {
         echo "resolve-linux-vst: plug-ins unchanged ($(grep -c . <<<"$list" || true) in $links)" >&2
         return
     fi
-    rm -rf "$links"
+    if ! owns_links; then
+        echo "resolve-linux-vst: $links was not created by resolve-linux-vst and is not empty. Set RESOLVE_LINUX_VST_LINKS to another folder, or delete this one if it holds only plug-in links" >&2
+        exit 1
+    fi
+    # Bricht der Lauf ab, bleibt der Ordner an .entries erkennbar; "incomplete" ist nie eine
+    # gültige Liste, der nächste Lauf legt also neu an.
     mkdir -p "$links"
+    echo incomplete >"$links/.entries"
+    find "$links/" -mindepth 1 -maxdepth 1 ! -name .entries -exec rm -rf {} +
     while IFS=$'\t' read -r path source id _; do
         [[ -n $path ]] || continue
         if [[ -z $id ]]; then
