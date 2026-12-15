@@ -143,7 +143,7 @@ bool wineSessionRunning(const std::string &prefix)
 struct WinePrefixState {
     std::string prefix;
     int dpi;  // zuletzt gesetzter bzw. abgefragter Wert
-    int base; // DPI beim Start der laufenden Wine-Sitzung
+    int base; // Basis-DPI der laufenden Wine-Sitzung
 };
 
 constexpr int kSessionEndWaitMs = 10000;

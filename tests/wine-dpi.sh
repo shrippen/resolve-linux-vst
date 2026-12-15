@@ -2,7 +2,7 @@
 # Plugin-Test (nur lokal, braucht yabridge-Plugins, Xvfb und python3 mit PIL): öffnet Plugins
 # nacheinander wie Resolve, mit den eingebauten Einstellungen und Faktor 3.75, in einem eigenen
 # X-Server und prüft, ob jedes das ganze Editorfenster füllt. Wine vergrößert mit
-# Basis-DPI / DPI des Plugin-Prozesses (Basis: DPI beim Start der Wine-Sitzung); stimmt die
+# Basis-DPI / DPI des Plugin-Prozesses (Basis: die der Wine-Sitzung); stimmt die
 # Rechnung nicht, zeichnet das Plugin kleiner, oben links, und Klicks treffen nicht.
 # Vorgabe: iZotope Neoverb dreimal (wine-zoom), dazwischen endet die Wine-Sitzung jedes Mal
 # (die Basis darf nicht vom zuletzt gesetzten Wert ausgehen, sonst sinkt sie), dann Waves
