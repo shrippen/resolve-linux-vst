@@ -37,6 +37,8 @@ public:
     uintptr_t symbol(const char *name, bool dynamic = false) const;
     // Importiert die Datei `name` in der Version `version` (z. B. LIBAVFORMAT_60)?
     bool imports(const char *name, const char *version) const;
+    // Steht `text` irgendwo in der Datei? Für Versionsangaben, die eine Bibliothek über sich macht.
+    bool contains(const char *text) const;
     bool code(CodeImage *image) const; // erstes ausführbares PT_LOAD
 
 private:
@@ -73,6 +75,13 @@ bool findNrawSites(const CodeImage &code, NrawSites *sites, std::string *error);
 // Fundstellen einer Konstante (4 Byte, Little Endian) im Code, als Hilfe zum Wiederfinden von
 // Hand (objdump -d --start-address=…). Höchstens `max` Adressen, Rückgabe die Anzahl.
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max);
+
+// Qts Filter beim Ziehen: das xcb-Plugin ruft ihn über die PLT (drag.cpp, resolve-check).
+constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6QEvent";
+// Die einzige Qt-Version, deren QBasicDrag geprüft ist, und wie libQt5Core sie nennt.
+#define RESOLVE_QT_VERSION "5.15.2"
+constexpr const char *kQtVersion = RESOLVE_QT_VERSION;
+constexpr const char *kQtVersionText = "This is the QtCore library version Qt " RESOLVE_QT_VERSION " ";
 
 // Symbole im VstScanner (.symtab des Executables), die die Bibliothek umleitet oder braucht.
 // Eine Liste für Lader, Scanner-Teil und resolve-check: Benennt Blackmagic eine um, ändert

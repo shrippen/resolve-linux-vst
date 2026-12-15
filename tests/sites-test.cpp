@@ -161,5 +161,13 @@ int main()
     uintptr_t hits[4];
     expect(findConstant(code.image(), 0x616c6163, hits, 4) == 1 && hits[0] == kSwitch + 3, "Konstante 'alac'");
 
+    const ElfFile self("/proc/self/exe");
+    expect(self.contains("Konstante 'alac'"), "Text in der Datei gefunden");
+    char missing[] = "fehlt überall"; // erst zur Laufzeit gedreht, sonst stünde der Text in der Datei
+    for (volatile size_t i = 0; i < 2; ++i) {
+        missing[i] = char(missing[i] + 1);
+    }
+    expect(!self.contains(missing), "fehlender Text nicht gefunden");
+
     return failures ? 1 : 0;
 }
