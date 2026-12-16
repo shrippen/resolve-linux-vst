@@ -18,6 +18,7 @@
 #include "sites.h"
 #include "vram_rule.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -38,6 +39,7 @@ constexpr double kLogPause = 60; // Sekunden zwischen zwei Zeilen im Protokoll
 using CudaError = int;
 constexpr CudaError kCudaSuccess = 0;
 constexpr CudaError kCudaOutOfMemory = 2;
+constexpr CudaError kCudaNotInitialized = 3;
 struct CudaFormat {
     int x, y, z, w; // Bits je Kanal
     int kind;
@@ -56,18 +58,23 @@ struct NvmlProcess {
     unsigned gpuInstance, computeInstance;
 };
 
+// libcudart.so.12, null solange niemand sie geladen hat (ein Plugin kann das später tun).
 void *runtime()
 {
-    static void *const handle = dlopen(kCudaRuntime, RTLD_LAZY | RTLD_NOLOAD);
+    static std::atomic<void *> handle{nullptr};
+    if (!handle) {
+        handle = dlopen(kCudaRuntime, RTLD_LAZY | RTLD_NOLOAD);
+    }
     return handle;
 }
 
-// Die Funktion gleichen Namens in libcudart.so.12. Sie ist da, wenn jemand unsere ruft: Sonst
-// wäre Resolve nicht gestartet.
+// Die Funktion gleichen Namens in libcudart.so.12, sonst null. Nie dlsym ohne Bibliothek: Das
+// fände unsere eigene, die sich dann endlos selbst ruft.
 template <class Function>
 Function original(const char *name)
 {
-    return reinterpret_cast<Function>(dlsym(runtime(), name));
+    void *const library = runtime();
+    return library ? reinterpret_cast<Function>(dlsym(library, name)) : nullptr;
 }
 
 double now()
@@ -165,9 +172,17 @@ void logRefusal(size_t free, size_t needed)
     logMessage("VRAM: %zu MiB frei, %zu MiB sollen frei bleiben: Resolve soll seinen Vorrat leeren", free / kMiB, needed / kMiB);
 }
 
-// Soll Resolve für diese Anforderung "Speicher voll" hören?
+// Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
+// Thread immer eine Zusage: Nach rund 4 ms fragt Resolve erneut, manche Stellen (RED-Debayer)
+// genau einmal, und was es dann noch will, braucht es wirklich.
 bool refused(size_t wanted)
 {
+    static thread_local bool secondTry = false;
+    if (secondTry) {
+        secondTry = false;
+        return false;
+    }
+
     Reserve reserve;
     if (!readReserve(&reserve)) {
         return false;
@@ -190,6 +205,7 @@ bool refused(size_t wanted)
         return false;
     }
     logRefusal(free, needed);
+    secondTry = true;
     return true;
 }
 
@@ -226,6 +242,9 @@ __attribute__((constructor)) void start()
 // Ruft die Funktion gleichen Namens in libcudart.so.12, wenn Resolve den Speicher haben soll.
 #define PASS_OR_REFUSE(name, wanted, ...)                                                                    \
     static const auto function = original<decltype(&name)>(#name);                                           \
+    if (!function) {                                                                                         \
+        return kCudaNotInitialized;                                                                          \
+    }                                                                                                        \
     return refused(wanted) ? kCudaOutOfMemory : function(__VA_ARGS__)
 
 #define EXPORT extern "C" __attribute__((visibility("default")))

@@ -32,35 +32,22 @@ inline size_t stillNeeded(size_t reserve, size_t used)
     return used < reserve ? reserve - used : 0;
 }
 
-// Soll Resolve "Speicher voll" hören? Auf die Absage hin leert Resolve seinen Vorrat und fragt
-// nach rund 4 ms erneut. Abgesagt wird nur, solange dabei etwas frei wird; was Resolve dann noch
-// will, braucht es wirklich, und es bekommt es. Sonst stünde dort "Your GPU memory is full".
-//
-//   frei 1000, verlangt 100, nötig 4000: Absage, Resolve leert den Vorrat
-//   frei 3500: hat geholfen, noch eine Absage
-//   frei 3500: hilft nicht mehr, gewährt; nach kPause wird wieder gefragt
+// Soll Resolve "Speicher voll" hören? Auf die Absage hin leert Resolve seinen Vorrat. Das einmal
+// je Pause: Öfter gäbe es nichts zu holen, und Resolve käme nicht zum Rechnen.
 class RefusalRule {
 public:
     static constexpr double kPause = 0.25; // Sekunden
 
     bool refuse(size_t free, size_t wanted, size_t needed, double now)
     {
-        if (needed == 0 || free >= wanted + needed) {
+        if (needed == 0 || free >= wanted + needed || now - last_ < kPause) {
             return false;
         }
 
-        const bool helped = free > lastFree_;
-        const bool paused = now - lastRefusal_ >= kPause;
-        if (!helped && !paused) {
-            return false;
-        }
-
-        lastFree_ = free;
-        lastRefusal_ = now;
+        last_ = now;
         return true;
     }
 
 private:
-    size_t lastFree_ = 0;
-    double lastRefusal_ = -kPause;
+    double last_ = -kPause;
 };

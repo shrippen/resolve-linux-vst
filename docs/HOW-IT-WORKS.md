@@ -290,9 +290,9 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
 
 - **What has to stay free** is the number in the file minus what that process already occupies
   (NVML). A file nobody holds locked belongs to a dead process and counts for nothing.
-- **When it refuses** (`src/vram_rule.h`): only as long as a refusal frees something. If the next try
-  finds no more free memory than the last, Resolve needs it and gets it; a quarter of a second later
-  the rule asks again. So the reserve never causes "Your GPU memory is full".
+- **When it refuses** (`src/vram_rule.h`): at most every quarter of a second, and never twice in a row
+  for the same thread. Some places in Resolve try exactly once more; what they still ask for then,
+  Resolve needs and gets.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
   mix with the main library's plain export list.

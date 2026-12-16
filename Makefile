@@ -137,8 +137,9 @@ endef
 RUN_NAMES := resolve VstScanner editor-test
 run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test scale-test,$(1)),@mkdir -p $(BUILD)/process-names$(NEWLINE)for name in $(RUN_NAMES); do cp $(BUILD)/$(1) $(BUILD)/process-names/$$name && $(BUILD)/process-names/$$name || exit 1; done$(NEWLINE))
 
-test: $(addprefix $(BUILD)/,$(TESTS))
+test: $(addprefix $(BUILD)/,$(TESTS)) $(VRAM_LIB)
 	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh
+	tests/vram-hook-test.sh
 	tests/link-test.sh
 	tests/categories-test.sh
 	tests/scripts-test.sh
