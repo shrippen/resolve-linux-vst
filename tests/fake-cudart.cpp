@@ -12,6 +12,17 @@ EXPORT int cudaMalloc(void **out, size_t)
     return 0;
 }
 
+// Nur da, damit tests/vram-hook-test.cpp sie ruft wie Resolve.
+EXPORT int cudaMallocArray(void **out, const void *, size_t, size_t, unsigned)
+{
+    return cudaMalloc(out, 0);
+}
+
+EXPORT int cudaMalloc3DArray(void **out, const void *, size_t, size_t, size_t, unsigned)
+{
+    return cudaMalloc(out, 0);
+}
+
 EXPORT int cudaMemGetInfo(size_t *free, size_t *total)
 {
     *free = size_t(1000) << 20;

@@ -120,27 +120,43 @@ void testNrawSites()
     expect(!findNrawSites(changed.image(), &s, &error) && !error.empty(), "N-RAW: verändertes Muster abgelehnt");
 }
 
-// Was nach dem Aufruf von cudaMalloc steht, in Resolve 21.2.2.
-void testAsksAgain()
+// Aufrufe für GPU-Speicher wie in Resolve 21.2.2: call über die PLT, danach die Fehlerprüfung.
+constexpr uintptr_t kPlt = 0x403000, kGot = 0x500000;
+constexpr uintptr_t kCalls[] = {0x401000, 0x401100, 0x401200};
+
+Code vramCode()
 {
-    constexpr uintptr_t kShort = 0x401000, kLong = 0x402000, kRedPool = 0x403000, kRedPlain = 0x403800;
     Code code;
-    code.put(kShort - 5, {0xe8, 1, 2, 3, 4, 0x85, 0xc0, 0x74, 0x62, 0x89, 0xc5, 0xe8, 5, 6, 7, 8, 0x84, 0xc0});
-    code.put(kLong - 5, {0xe8, 1, 2, 3, 4, 0x85, 0xc0, 0x0f, 0x84, 9, 9, 0, 0, 0x41, 0x89, 0xc4, 0xe8, 5, 6, 7, 8, 0x84, 0xc0});
-    code.put(kRedPool - 5, {0xe8, 1, 2, 3, 4, 0x89, 0xc5, 0x48, 0x89, 0xdf, 0xe8, 5, 6, 7, 8, 0x85, 0xed});
-    code.put(kRedPlain - 5, {0xe8, 1, 2, 3, 4, 0x48, 0x8d, 0x35, 5, 6, 7, 8, 0x89, 0xc7, 0xba});
-    const CodeImage image = code.image();
-    expect(asksAgain(image, kShort), "fragt erneut, kurzer Sprung");
-    expect(asksAgain(image, kLong), "fragt erneut, langer Sprung");
-    expect(!asksAgain(image, kRedPool) && !asksAgain(image, kRedPlain), "Speicher des RED-Decoders");
-    expect(!asksAgain(image, kBase - 1) && !asksAgain(image, kBase + image.size), "außerhalb des Programms");
-    expect(!asksAgain(image, kBase + image.size - 1), "am Ende des Programms");
-    expect(countAskers(image) == 2, "Stellen gezählt");
+    for (size_t k = 0; k < kVramCalls; ++k) {
+        const uintptr_t stub = kPlt + 16 * k, call = kCalls[k];
+        code.put(stub, {0xff, 0x25});
+        code.rel32(stub + 2, kGot + 8 * k, stub + 6);
+        code.put(call, {0xe8, 0, 0, 0, 0, 0x85, 0xc0, 0x0f, 0x84, 9, 9, 0, 0, 0x41, 0x89, 0xc4, 0xe8, 5, 6, 7, 8, 0x84, 0xc0});
+        code.rel32(call + 1, stub, call + 5);
+    }
+    code.put(kCalls[0] + 5, {0x85, 0xc0, 0x74, 0x62, 0x89, 0xc5, 0xe8, 5, 6, 7, 8, 0x84, 0xc0}); // kurzer Sprung
+    return code;
+}
+
+void testVramSites()
+{
+    const uintptr_t slots[kVramCalls] = {kGot, kGot + 8, kGot + 16};
+    VramSites s;
+    std::string error;
+    expect(findVramSites(vramCode().image(), slots, &s, &error), ("GPU-Speicher: Aufrufe gefunden " + error).c_str());
+    expect(s.after[0] == kCalls[0] + 5 && s.after[2] == kCalls[2] + 5, "GPU-Speicher: Rücksprungadressen");
+
+    Code red = vramCode(); // wie im Speicher des RED-Decoders: Fehler merken, weiter
+    red.put(kCalls[1] + 5, {0x89, 0xc5, 0x48, 0x89, 0xdf});
+    expect(!findVramSites(red.image(), slots, &s, &error) && error == kVramFunctions[1], "GPU-Speicher: eine Stelle anders");
+
+    const uintptr_t others[kVramCalls] = {kGot + 80, kGot + 88, kGot + 96};
+    expect(!findVramSites(vramCode().image(), others, &s, &error), "GPU-Speicher: nur fremde Funktionen passen");
 }
 
 int main()
 {
-    testAsksAgain();
+    testVramSites();
     testNrawSites();
     testScannerSymbols();
     const Code code = buildCode();

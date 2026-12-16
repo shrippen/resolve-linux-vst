@@ -1,7 +1,7 @@
 // Steht für Resolve (tests/vram-hook-test.sh nennt es so): holt Speicher aus der nachgebauten
 // CUDA-Bibliothek und schreibt die Ergebnisse, 0 = bekommen, 2 = voll.
 // Aufruf: resolve <Stelle> <Pause in ms vor jedem Versuch>…
-//   again   ruft so wie die Stelle in Resolve, die erneut fragt (findVramCallers, src/sites.h)
+//   again   ruft so wie die Stelle in Resolve, die erneut fragt (findVramSites, src/sites.h)
 //   once    ruft wie Resolves Speicher für den RED-Decoder: Der Fehler geht gleich weiter
 //   <Datei> lädt diese Bibliothek erst zur Laufzeit und lässt sie holen, wie ein Plugin
 #include <cstdio>
@@ -14,24 +14,19 @@ extern "C" int cudaMalloc(void **out, size_t size) __attribute__((weak));
 extern "C" int askAgain(void **out, size_t size);
 
 // Dieselben Befehle nach dem Aufruf wie in Resolve 21.2.2; was danach kommt, ist hier egal.
-asm(R"(
-    .text
-    .globl askAgain
-askAgain:
-    push %rbp
-    call cudaMalloc@PLT
-    test %eax, %eax
-    je 1f
-    mov %eax, %ebp
-    call quiet
-    test %al, %al
-    mov %ebp, %eax
-1:  pop %rbp
-    ret
-quiet:
-    xor %eax, %eax
-    ret
-)");
+// Mit -DCHANGED sieht einer der drei anders aus, wie nach einem Update von Resolve.
+#ifdef CHANGED
+#define CHECK_ARRAY "or %eax, %eax"
+#else
+#define CHECK_ARRAY "test %eax, %eax"
+#endif
+#define CALL(name, function, check)                                                                          \
+    asm(".text\n.globl " name "\n" name ":\n push %rbp\n call " function "@PLT\n " check "\n je 1f\n"      \
+        " mov %eax, %ebp\n call quiet\n test %al, %al\n mov %ebp, %eax\n1: pop %rbp\n ret\n")
+CALL("askAgain", "cudaMalloc", "test %eax, %eax");
+CALL("askArray", "cudaMallocArray", CHECK_ARRAY);
+CALL("ask3DArray", "cudaMalloc3DArray", "test %eax, %eax");
+asm(".text\nquiet:\n xor %eax, %eax\n ret\n");
 
 namespace {
 

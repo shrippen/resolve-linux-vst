@@ -12,10 +12,12 @@ fail=0
 cxx=${CXX:-g++}
 "$cxx" -shared -fPIC -fvisibility=hidden -Wl,-soname,libcudart.so.12 -Wl,--version-script=tests/fake-cudart.map \
     -o "$work/libcudart.so.12" tests/fake-cudart.cpp
-# Einmal wie Resolve mit CUDA verbunden, einmal ohne: Dann lädt sie erst ein Plugin.
-mkdir "$work/late"
-"$cxx" -no-pie -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl
+# Wie Resolve mit CUDA verbunden, mit einem veränderten Aufruf, und ohne CUDA: Dann lädt sie
+# erst ein Plugin.
+mkdir "$work/late" "$work/changed"
+"$cxx" -no-pie -fcf-protection=none -DCHANGED -o "$work/changed/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
+"$cxx" -no-pie -fcf-protection=none -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
+"$cxx" -no-pie -fcf-protection=none -Wl,--unresolved-symbols=ignore-all -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl
 
 # Hält die Reserve wie klecks-key: gesperrt, solange der Befehl läuft.
 mkdir -p "$work/run/klecks-key"
@@ -43,4 +45,13 @@ expect "auch wenn er sich Zeit lässt" 2020 "$work/resolve" again 0 300 300 300
 expect "keine Absage, wo Resolve nicht erneut fragt" 000 "$work/resolve" once 0 300 300
 expect "keine Absage für ein Plugin" 000 "$work/resolve" "$work/libcudart.so.12" 0 300 300
 expect "CUDA erst später geladen" 000 "$work/late/resolve" "$work/libcudart.so.12" 0 300 300
+
+: >"$work/log"
+expect "keine Absage, wenn ein Aufruf anders aussieht" 000 "$work/changed/resolve" again 0 300 300
+if grep -q 'nicht gefunden (cudaMallocArray)' "$work/log"; then
+    echo "vram-hook-test: das Protokoll sagt es: ok"
+else
+    echo "vram-hook-test: kein Hinweis im Protokoll: FEHLER" >&2
+    fail=1
+fi
 exit "$fail"

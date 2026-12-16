@@ -95,8 +95,8 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 - What two features need lives below them, once, in a file that is no feature: the log,
   the question which program the library runs in, writing a jump into Resolve's code.
 - The VRAM reserve is a second preloaded library (its functions need a symbol version the main
-  export list cannot carry). It knows no other feature and uses only `log`, `process` and the
-  names in `sites.h`. klecks-key and it agree on one file, described in klecks-key's `PROTOCOL.md`.
+  export list cannot carry). It knows no other feature and uses only `log`, `process` and
+  `sites.cpp`. klecks-key and it agree on one file, described in klecks-key's `PROTOCOL.md`.
 - Only `sites.cpp` holds byte patterns. A feature asks it for its places and never
   searches or uses a fixed address itself. A pattern that no longer matches switches off
   its own feature only and logs why.

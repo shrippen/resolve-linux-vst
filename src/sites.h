@@ -39,6 +39,8 @@ public:
     uintptr_t symbol(const char *name, bool dynamic = false) const;
     // Importiert die Datei `name` in der Version `version` (z. B. LIBAVFORMAT_60)?
     bool imports(const char *name, const char *version) const;
+    // Adresse des GOT-Eintrags, über den die PLT `name` ruft; 0, wenn es keinen gibt.
+    uintptr_t importSlot(const char *name) const;
     // Steht `text` irgendwo in der Datei? Für Versionsangaben, die eine Bibliothek über sich macht.
     bool contains(const char *text) const;
     bool code(CodeImage *image) const; // erstes ausführbares PT_LOAD
@@ -78,15 +80,20 @@ bool findNrawSites(const CodeImage &code, NrawSites *sites, std::string *error);
 // Hand (objdump -d --start-address=…). Höchstens `max` Adressen, Rückgabe die Anzahl.
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max);
 
-// GPU-Speicher (vram_reserve.cpp): die Aufrufe von cudaMalloc, cudaMallocArray und
-// cudaMalloc3DArray in Resolves eigener Speicherklasse. Nur sie leert bei "Speicher voll" den
-// Vorrat und fragt immer erneut; der RED-Decoder zum Beispiel gibt den Fehler gleich weiter.
-//
-// Folgt ab `returnAddress` (gleich nach dem Aufruf) die Fehlerprüfung dieser Klasse?
-bool asksAgain(const CodeImage &code, uintptr_t returnAddress);
-// Wie viele solche Stellen es gibt, für resolve-check; 21.2.2: 6, davon 3 für GPU-Speicher.
-size_t countAskers(const CodeImage &code);
-constexpr size_t kVramCallers = 3;
+// GPU-Speicher (vram_reserve.cpp): die Aufrufe dieser Funktionen in Resolves eigener
+// Speicherklasse. Nur sie leert bei "Speicher voll" den Vorrat und fragt immer erneut; der
+// RED-Decoder zum Beispiel gibt den Fehler gleich weiter.
+constexpr const char *kVramFunctions[] = {"cudaMalloc", "cudaMallocArray", "cudaMalloc3DArray"};
+constexpr size_t kVramCalls = sizeof kVramFunctions / sizeof *kVramFunctions;
+
+struct VramSites {
+    uintptr_t after[kVramCalls] = {}; // Rücksprungadresse des Aufrufs, Reihenfolge wie kVramFunctions
+};
+
+// Sucht zu jeder Funktion den Aufruf, dem die Fehlerprüfung dieser Klasse folgt. `slots`: ihre
+// Einträge in der GOT (ElfFile::importSlot). Bei Fehlschlag steht in `error`, welche fehlt.
+bool findVramSites(const CodeImage &code, const uintptr_t (&slots)[kVramCalls], VramSites *sites, std::string *error);
+bool findVramSites(const ElfFile &elf, VramSites *sites, std::string *error);
 
 // CUDA-Bibliothek, aus der Resolve seinen GPU-Speicher holt, zugleich die Version der Symbole
 // (vram_reserve.cpp, src/vram.map, resolve-check).

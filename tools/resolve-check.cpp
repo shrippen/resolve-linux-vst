@@ -58,6 +58,21 @@ void hint(const CodeImage &code, const char *what, uint32_t value)
     printf("%s\n", n > 12 ? " …" : "");
 }
 
+// Resolves Aufrufe für GPU-Speicher, denen vram_reserve.cpp absagen darf.
+void checkVram(const ElfFile &elf)
+{
+    VramSites s;
+    std::string error;
+    if (!findVramSites(elf, &s, &error)) {
+        report(false, "room on the graphics card: call not found: %s", error.c_str());
+        return;
+    }
+    for (size_t k = 0; k < kVramCalls; ++k) {
+        report(true, "%s in the memory pool %#lx (room on the graphics card)", kVramFunctions[k],
+               static_cast<unsigned long>(s.after[k]));
+    }
+}
+
 void checkResolve(const std::string &path)
 {
     printf("%s\n", path.c_str());
@@ -67,8 +82,7 @@ void checkResolve(const std::string &path)
         report(false, "not a non-PIE executable");
         return;
     }
-    const size_t askers = countAskers(code);
-    report(askers >= kVramCallers, "places that ask again for GPU memory: %zu (room on the graphics card)", askers);
+    checkVram(elf);
 
     timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);

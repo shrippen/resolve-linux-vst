@@ -18,6 +18,7 @@
 #include "sites.h"
 #include "vram_rule.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -25,6 +26,7 @@
 #include <ctime>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <sys/file.h>
@@ -172,15 +174,18 @@ void logRefusal(size_t free, size_t needed)
     logMessage("VRAM: %zu MiB frei, %zu MiB sollen frei bleiben: Resolve soll seinen Vorrat leeren", free / kMiB, needed / kMiB);
 }
 
-// Kommt der Aufruf aus der Speicherklasse, die nach einer Absage erneut fragt (sites.h)?
-bool fromResolvesPool(const void *caller)
+// Die Aufrufe aus der Speicherklasse, die nach einer Absage erneut fragt (sites.h). Leer, wenn
+// sie nicht gefunden sind: Dann wird niemandem abgesagt.
+VramSites &pool()
 {
-    static const CodeImage program = [] {
-        CodeImage image;
-        runningImage(&image);
-        return image;
-    }();
-    return asksAgain(program, reinterpret_cast<uintptr_t>(caller));
+    static VramSites sites;
+    return sites;
+}
+
+bool fromPool(const void *caller)
+{
+    const VramSites &sites = pool();
+    return std::find(std::begin(sites.after), std::end(sites.after), reinterpret_cast<uintptr_t>(caller)) != std::end(sites.after);
 }
 
 // Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
@@ -195,7 +200,7 @@ bool refused(size_t wanted, const void *caller)
     }
 
     Reserve reserve;
-    if (!readReserve(&reserve) || !fromResolvesPool(caller)) {
+    if (!readReserve(&reserve) || !fromPool(caller)) {
         return false;
     }
 
@@ -245,7 +250,16 @@ __attribute__((constructor)) void start()
     openLog();
     if (!runtime()) {
         logMessage("VRAM: Resolve benutzt %s nicht, die VRAM-Reserve ist aus", kCudaRuntime);
+        return;
     }
+
+    VramSites found;
+    std::string error;
+    if (!findVramSites(ElfFile("/proc/self/exe"), &found, &error)) {
+        logMessage("VRAM: Aufruf in Resolve nicht gefunden (%s), die VRAM-Reserve ist aus", error.c_str());
+        return;
+    }
+    pool() = found;
 }
 
 } // namespace

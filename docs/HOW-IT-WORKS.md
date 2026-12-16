@@ -290,10 +290,10 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
 
 - **What has to stay free** is the number in the file minus what that process already occupies
   (NVML). A file nobody holds locked belongs to a dead process and counts for nothing.
-- **Whom it refuses** (`asksAgain` in `src/sites.cpp`): only Resolve's own memory class, known by the
-  instructions after the call. It always asks again. Others do not: the memory Resolve gives the RED
+- **Whom it refuses** (`findVramSites` in `src/sites.cpp`): only Resolve's own memory class, three calls
+  found by the instructions after them. It always asks again. Others do not: the memory Resolve gives the RED
   decoder passes an error straight on, and so may a plug-in, so they are never refused.
-- **When it refuses** (`src/vram_rule.h`): at most every quarter of a second, and never twice in a row
+- **When it refuses** (`src/vram_rule.h`): at most every 20 ms, and never twice in a row
   for the same thread. What Resolve still asks for then, it needs and gets.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
@@ -313,7 +313,7 @@ super scale and stabilizing, the same call came again every time, and every fram
 | `avcodec_find_decoder`, `av_parser_init`, `avformat_write_header` | dynamic symbols, versions `LIBAVCODEC_60` / `LIBAVFORMAT_60` | Resolve ships another FFmpeg major version or stops calling them itself |
 | `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
 | Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale and automatic Wine DPI then use the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
-| `cudaMalloc`, `cudaMallocArray`, `cudaMalloc3DArray` | dynamic symbols, version `libcudart.so.12`, and the instructions after the call (`asksAgain`) | Resolve ships another CUDA major version (the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht`) or the compiler generates that code differently: then nothing is refused and the card stays full |
+| `cudaMalloc`, `cudaMallocArray`, `cudaMalloc3DArray` | dynamic symbols, version `libcudart.so.12`, and the instructions after their calls in `resolve` (`findVramSites`) | Resolve ships another CUDA major version (the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht`) or the compiler generates that code differently (`VRAM: Aufruf in Resolve nicht gefunden`); then nothing is refused and the card stays full |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |
 
 `resolve-linux-vst check` (`build/resolve-check`) checks all of them without starting Resolve. At start
