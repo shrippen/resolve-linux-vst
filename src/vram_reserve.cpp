@@ -1,0 +1,261 @@
+// VRAM-Reserve: Resolve lässt einem anderen Programm Platz auf der Grafikkarte.
+//
+// Resolve behält GPU-Speicher, den es einmal hatte, als Vorrat und füllt so die Karte. Ein
+// Programm, das für ein OFX-Plugin rechnet (z. B. der Keying-Dienst klecks-key), findet dann
+// keinen Platz. Es schreibt darum in eine Datei, was es braucht, und hält sie gesperrt:
+//
+//   klecks-key ──► $XDG_RUNTIME_DIR/klecks-key/reserve ("PID MiB Karte", flock)
+//                                   │
+//   Resolve ── cudaMalloc… ──► diese Bibliothek ──► libcudart.so.12
+//                  ▲                │
+//                  └─ "Speicher voll": Resolve leert seinen Vorrat und fragt erneut
+//
+// Eigene Bibliothek, weil die Funktionen genau zu libcudart.so.12 gehören müssen (src/vram.map):
+// Eine andere Bibliothek in Resolve benutzt libcudart.so.11.0, deren Aufrufe bleiben unberührt.
+// Ohne Datei oder ohne Sperre geht jeder Aufruf unverändert durch.
+#include "log.h"
+#include "process.h"
+#include "sites.h"
+#include "vram_rule.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <mutex>
+#include <string>
+#include <sys/file.h>
+#include <unistd.h>
+
+namespace {
+
+constexpr const char *kSwitch = "RESOLVE_LINUX_VST_VRAM";
+constexpr double kLogPause = 60; // Sekunden zwischen zwei Zeilen im Protokoll
+
+// Aus cuda_runtime_api.h (CUDA 12), ohne die Header zum Bauen zu brauchen.
+using CudaError = int;
+constexpr CudaError kCudaSuccess = 0;
+constexpr CudaError kCudaOutOfMemory = 2;
+struct CudaFormat {
+    int x, y, z, w; // Bits je Kanal
+    int kind;
+};
+struct CudaExtent {
+    size_t width, height, depth;
+};
+
+// Aus nvml.h.
+constexpr int kNvmlSuccess = 0;
+constexpr unsigned kMaxProcesses = 128;
+constexpr unsigned long long kNotAvailable = ~0ull;
+struct NvmlProcess {
+    unsigned pid;
+    unsigned long long usedGpuMemory;
+    unsigned gpuInstance, computeInstance;
+};
+
+void *runtime()
+{
+    static void *const handle = dlopen(kCudaRuntime, RTLD_LAZY | RTLD_NOLOAD);
+    return handle;
+}
+
+// Die Funktion gleichen Namens in libcudart.so.12. Sie ist da, wenn jemand unsere ruft: Sonst
+// wäre Resolve nicht gestartet.
+template <class Function>
+Function original(const char *name)
+{
+    return reinterpret_cast<Function>(dlsym(runtime(), name));
+}
+
+double now()
+{
+    timespec time;
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    return double(time.tv_sec) + double(time.tv_nsec) / 1e9;
+}
+
+// Leer: abgeschaltet oder kein Ort dafür.
+const std::string &reservePath()
+{
+    static const std::string path = [] {
+        const char *dir = getenv("XDG_RUNTIME_DIR");
+        if (!dir || !*dir || switchedOff(kSwitch) || !isResolveMain()) {
+            return std::string();
+        }
+        return std::string(dir) + "/klecks-key/reserve";
+    }();
+    return path;
+}
+
+// Die Reserve, wenn ihr Programm noch lebt: Es hält die Datei gesperrt, nach seinem Ende
+// (auch nach einem Absturz) gibt der Kernel die Sperre frei.
+bool readReserve(Reserve *out)
+{
+    if (reservePath().empty()) {
+        return false;
+    }
+
+    const int file = open(reservePath().c_str(), O_RDONLY | O_CLOEXEC);
+    if (file < 0) {
+        return false;
+    }
+
+    char text[96] = {};
+    const bool alive = flock(file, LOCK_SH | LOCK_NB) != 0;
+    const bool found = alive && read(file, text, sizeof text - 1) > 0 && parseReserve(text, out);
+    close(file); // gibt auch eine eben bekommene Sperre frei
+    return found;
+}
+
+// Gilt die Reserve für die Karte, auf der Resolve gerade anfordert?
+bool onThisCard(const char *card)
+{
+    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
+    static const auto getBusId = original<CudaError (*)(char *, int, int)>("cudaDeviceGetPCIBusId");
+    int device = 0;
+    char id[32] = {};
+    if (!getDevice || !getBusId || getDevice(&device) != kCudaSuccess || getBusId(id, sizeof id, device) != kCudaSuccess) {
+        return false;
+    }
+    return strcasecmp(id, card) == 0;
+}
+
+// Was der Prozess auf der Karte belegt, 0 wenn unbekannt.
+size_t usedBy(unsigned pid, const char *card)
+{
+    static void *const nvml = dlopen("libnvidia-ml.so.1", RTLD_LAZY);
+    if (!nvml) {
+        return 0;
+    }
+
+    static const auto init = reinterpret_cast<int (*)()>(dlsym(nvml, "nvmlInit_v2"));
+    static const auto byBusId = reinterpret_cast<int (*)(const char *, void **)>(dlsym(nvml, "nvmlDeviceGetHandleByPciBusId_v2"));
+    static const auto processes = reinterpret_cast<int (*)(void *, unsigned *, NvmlProcess *)>(dlsym(nvml, "nvmlDeviceGetComputeRunningProcesses_v3"));
+    static const bool ready = init && byBusId && processes && init() == kNvmlSuccess;
+    void *device = nullptr;
+    if (!ready || byBusId(card, &device) != kNvmlSuccess) {
+        return 0;
+    }
+
+    NvmlProcess list[kMaxProcesses];
+    unsigned count = kMaxProcesses;
+    if (processes(device, &count, list) != kNvmlSuccess) {
+        return 0;
+    }
+
+    for (unsigned i = 0; i < count; ++i) {
+        if (list[i].pid == pid && list[i].usedGpuMemory != kNotAvailable) {
+            return size_t(list[i].usedGpuMemory);
+        }
+    }
+    return 0;
+}
+
+void logRefusal(size_t free, size_t needed)
+{
+    static double last = -kLogPause;
+    if (now() - last < kLogPause) {
+        return;
+    }
+
+    last = now();
+    logMessage("VRAM: %zu MiB frei, %zu MiB sollen frei bleiben: Resolve soll seinen Vorrat leeren", free / kMiB, needed / kMiB);
+}
+
+// Soll Resolve für diese Anforderung "Speicher voll" hören?
+bool refused(size_t wanted)
+{
+    Reserve reserve;
+    if (!readReserve(&reserve)) {
+        return false;
+    }
+
+    static const auto memory = original<CudaError (*)(size_t *, size_t *)>("cudaMemGetInfo");
+    size_t free = 0, total = 0;
+    if (!memory || memory(&free, &total) != kCudaSuccess) {
+        return false;
+    }
+    if (free >= wanted + reserve.bytes || !onThisCard(reserve.card)) {
+        return false; // reicht, auch ohne zu fragen, was das Programm schon belegt
+    }
+
+    static std::mutex mutex;
+    static RefusalRule rule;
+    const std::lock_guard<std::mutex> lock(mutex);
+    const size_t needed = stillNeeded(reserve.bytes, usedBy(reserve.pid, reserve.card));
+    if (!rule.refuse(free, wanted, needed, now())) {
+        return false;
+    }
+    logRefusal(free, needed);
+    return true;
+}
+
+size_t pixelBytes(const CudaFormat *format)
+{
+    constexpr int kBitsPerByte = 8;
+    return format ? size_t(format->x + format->y + format->z + format->w) / kBitsPerByte : 0;
+}
+
+size_t atLeastOne(size_t n)
+{
+    return n ? n : 1;
+}
+
+size_t volume(const CudaExtent &extent)
+{
+    return extent.width * atLeastOne(extent.height) * atLeastOne(extent.depth);
+}
+
+__attribute__((constructor)) void start()
+{
+    if (reservePath().empty()) {
+        return;
+    }
+
+    openLog();
+    if (!runtime()) {
+        logMessage("VRAM: Resolve benutzt %s nicht, die VRAM-Reserve ist aus", kCudaRuntime);
+    }
+}
+
+} // namespace
+
+// Ruft die Funktion gleichen Namens in libcudart.so.12, wenn Resolve den Speicher haben soll.
+#define PASS_OR_REFUSE(name, wanted, ...)                                                                    \
+    static const auto function = original<decltype(&name)>(#name);                                           \
+    return refused(wanted) ? kCudaOutOfMemory : function(__VA_ARGS__)
+
+#define EXPORT extern "C" __attribute__((visibility("default")))
+
+EXPORT CudaError cudaMalloc(void **out, size_t size)
+{
+    PASS_OR_REFUSE(cudaMalloc, size, out, size);
+}
+
+EXPORT CudaError cudaMallocPitch(void **out, size_t *pitch, size_t width, size_t height)
+{
+    PASS_OR_REFUSE(cudaMallocPitch, width * height, out, pitch, width, height);
+}
+
+EXPORT CudaError cudaMallocArray(void **out, const CudaFormat *format, size_t width, size_t height, unsigned flags)
+{
+    PASS_OR_REFUSE(cudaMallocArray, width * atLeastOne(height) * pixelBytes(format), out, format, width, height, flags);
+}
+
+EXPORT CudaError cudaMalloc3D(void *out, CudaExtent extent)
+{
+    PASS_OR_REFUSE(cudaMalloc3D, volume(extent), out, extent);
+}
+
+EXPORT CudaError cudaMalloc3DArray(void **out, const CudaFormat *format, CudaExtent extent, unsigned flags)
+{
+    PASS_OR_REFUSE(cudaMalloc3DArray, volume(extent) * pixelBytes(format), out, format, extent, flags);
+}
+
+EXPORT CudaError cudaMallocMipmappedArray(void **out, const CudaFormat *format, CudaExtent extent, unsigned levels, unsigned flags)
+{
+    PASS_OR_REFUSE(cudaMallocMipmappedArray, volume(extent) * pixelBytes(format), out, format, extent, levels, flags);
+}

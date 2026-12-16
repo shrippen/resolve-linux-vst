@@ -99,4 +99,22 @@ else
     echo "launcher-test: Socket ohne PID bricht den Launcher ab: FEHLER" >&2
     fail=1
 fi
+
+# Die VRAM-Reserve liegt neben der Bibliothek und wird mit ihr geladen; fehlt sie, startet
+# Resolve ohne sie. Statt Resolve: schreibt, was vorgeladen würde.
+mkdir -p "$work/lib"
+touch "$work/lib/main.so"
+printf '#!/bin/sh\necho "$LD_PRELOAD" >"%s"\n' "$work/preload" >"$work/resolve"
+preloaded() { # Beschreibung, erwartet
+    RESOLVE_LINUX_VST_LIB=$work/lib/main.so RESOLVE_BIN=$work/resolve launcher || true
+    if [[ $(cat "$work/preload") == "$2" ]]; then
+        echo "launcher-test: $1: ok"
+        return
+    fi
+    echo "launcher-test: $1: $(cat "$work/preload") statt $2: FEHLER" >&2
+    fail=1
+}
+preloaded "ohne VRAM-Reserve" "$work/lib/main.so"
+touch "$work/lib/libresolve-linux-vst-vram.so"
+preloaded "mit VRAM-Reserve" "$work/lib/main.so:$work/lib/libresolve-linux-vst-vram.so"
 exit "$fail"

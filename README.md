@@ -35,6 +35,7 @@ resolve-linux-vst fills those gaps at run time:
 | **AAC render** | MP4/MOV renders with an AAC encoder plug-in such as [FDK-AAC](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) get a correct AAC-LC description, so browsers play them. |
 | **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
+| **Room on the graphics card** | Resolve gives back GPU memory it only hoards when the keying service [klecks-key](https://github.com/shrippen/Klecks-Key) needs room for its OFX plug-in. |
 
 Tested with DaVinci Resolve Studio 21.1.1, 21.2 and 21.2.2 on Arch Linux.
 
@@ -205,6 +206,16 @@ compared; on any difference or error RED takes over again. Measured on a Ryzen 9
 RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
 `RESOLVE_LINUX_VST_NRAW_DECODE=0` leaves decoding to RED.
 
+### Room on the graphics card
+
+Resolve keeps the GPU memory it once used, so over time it fills the card, and a plug-in that
+calculates in another process finds no room. While [klecks-key](https://github.com/shrippen/Klecks-Key),
+the service behind the CorridorKey OFX plug-in, runs, it says how much it needs; resolve-linux-vst then
+tells Resolve that the card is full until it has emptied its store. What Resolve really needs it
+always gets. Without klecks-key nothing changes. The first frame after a start may still be refused,
+because Resolve gives memory back only when it asks for more. NVIDIA only;
+`RESOLVE_LINUX_VST_VRAM=0` switches it off.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -223,6 +234,7 @@ RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
 | `RESOLVE_LINUX_VST_NEV=0` | Do not show `.nev` as `.R3D` |
 | `RESOLVE_LINUX_VST_DRAG=0` | Do not correct dragging between screens |
 | `RESOLVE_LINUX_VST_NRAW_DECODE=0` | Let the RED decoder decode N-RAW frames instead of resolve-linux-vst's own decoder; `probe` only measures |
+| `RESOLVE_LINUX_VST_VRAM=0` | Do not make Resolve leave room on the graphics card |
 | `RESOLVE_LINUX_VST_NRAW_THREADS` | Threads of the N-RAW decoder (default 12, `1` = none) |
 | `RESOLVE_LINUX_VST_DEEPBIND=1` | Load plug-ins with `RTLD_DEEPBIND` (symbol clashes with Resolve) |
 

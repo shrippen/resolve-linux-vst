@@ -78,6 +78,10 @@ bool findNrawSites(const CodeImage &code, NrawSites *sites, std::string *error);
 // Hand (objdump -d --start-address=…). Höchstens `max` Adressen, Rückgabe die Anzahl.
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max);
 
+// CUDA-Bibliothek, aus der Resolve seinen GPU-Speicher holt, zugleich die Version der Symbole
+// (vram_reserve.cpp, src/vram.map, resolve-check).
+constexpr const char *kCudaRuntime = "libcudart.so.12";
+
 // Qts Filter beim Ziehen: das xcb-Plugin ruft ihn über die PLT (drag.cpp, resolve-check).
 constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6QEvent";
 // Die einzige Qt-Version, deren QBasicDrag geprüft ist, und wie libQt5Core sie nennt.

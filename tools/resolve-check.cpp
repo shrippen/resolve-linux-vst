@@ -147,6 +147,9 @@ int main(int argc, char **argv)
         {"/libs/libavformat.so.60", "avcodec_find_decoder", kAvcodecVersion, "AAC import"},
         {"/libs/libavformat.so.60", "av_parser_init", kAvcodecVersion, "AAC import"},
         {"/bin/resolve", "avformat_write_header", kAvformatVersion, "AAC render"},
+        // GPU-Speicher (vram_reserve.cpp): die beiden, über die Resolve das meiste holt.
+        {"/bin/resolve", "cudaMalloc", kCudaRuntime, "room on the graphics card"},
+        {"/bin/resolve", "cudaMallocArray", kCudaRuntime, "room on the graphics card"},
     };
     for (const auto &i : imports) {
         ElfFile elf((dir + i.file).c_str());
