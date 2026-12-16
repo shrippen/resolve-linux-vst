@@ -12,18 +12,21 @@ fail=0
 cxx=${CXX:-g++}
 "$cxx" -shared -fPIC -fvisibility=hidden -Wl,-soname,libcudart.so.12 -Wl,--version-script=tests/fake-cudart.map \
     -o "$work/libcudart.so.12" tests/fake-cudart.cpp
-"$cxx" -o "$work/resolve" tests/vram-hook-test.cpp -ldl
+# Einmal wie Resolve mit CUDA verbunden, einmal ohne: Dann lädt sie erst ein Plugin.
+mkdir "$work/late"
+"$cxx" -no-pie -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
+"$cxx" -no-pie -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl
 
 # Hält die Reserve wie klecks-key: gesperrt, solange der Befehl läuft.
 mkdir -p "$work/run/klecks-key"
 reserve=$work/run/klecks-key/reserve
 echo "1 4000 FFFF:FF:1F.0" >"$reserve"
 
-expect() { # Beschreibung, erwartet, Pausen vor den Versuchen…
+expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchen…
     local what=$1 want=$2 got
     shift 2
     got=$(XDG_RUNTIME_DIR=$work/run RESOLVE_LINUX_VST_LOG=$work/log LD_PRELOAD=$lib \
-        timeout 10 "${lock[@]}" "$work/resolve" "$work/libcudart.so.12" "$@" || echo "Ende mit $?")
+        timeout 10 "${lock[@]}" "$@" || echo "Ende mit $?")
     if [[ $got == "$want" ]]; then
         echo "vram-hook-test: $what: ok"
         return
@@ -33,8 +36,11 @@ expect() { # Beschreibung, erwartet, Pausen vor den Versuchen…
 }
 
 lock=(env)
-expect "Reserve ohne Sperre gilt nicht" 000 0 300 300
+expect "Reserve ohne Sperre gilt nicht" 000 "$work/resolve" again 0 300 300
 lock=(flock "$reserve")
-expect "nach einer Absage bekommt der Aufrufer den Speicher" 20 0 0
-expect "auch wenn er sich Zeit lässt" 2020 0 300 300 300
+expect "nach einer Absage bekommt der Aufrufer den Speicher" 20 "$work/resolve" again 0 0
+expect "auch wenn er sich Zeit lässt" 2020 "$work/resolve" again 0 300 300 300
+expect "keine Absage, wo Resolve nicht erneut fragt" 000 "$work/resolve" once 0 300 300
+expect "keine Absage für ein Plugin" 000 "$work/resolve" "$work/libcudart.so.12" 0 300 300
+expect "CUDA erst später geladen" 000 "$work/late/resolve" "$work/libcudart.so.12" 0 300 300
 exit "$fail"

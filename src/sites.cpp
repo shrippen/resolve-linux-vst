@@ -398,6 +398,41 @@ bool findNrawSites(const CodeImage &code, NrawSites *s, std::string *error)
     return true;
 }
 
+// Aus Resolve 21.2.2 (0x7915927, 0x7915cf7, 0x7915d78), nach dem Aufruf: test eax,eax; je;
+// Fehler merken (ebp oder r12d); call; test al,al. Der Sprung ist kurz oder lang.
+constexpr const char *kAsksAgain[] = {
+    "85 c0 74 ?? 89 c5 e8 ?? ?? ?? ?? 84 c0",
+    "85 c0 74 ?? 41 89 c4 e8 ?? ?? ?? ?? 84 c0",
+    "85 c0 0f 84 ?? ?? ?? ?? 89 c5 e8 ?? ?? ?? ?? 84 c0",
+    "85 c0 0f 84 ?? ?? ?? ?? 41 89 c4 e8 ?? ?? ?? ?? 84 c0",
+};
+
+bool asksAgain(const CodeImage &code, uintptr_t returnAddress)
+{
+    if (returnAddress < code.addr || returnAddress >= code.addr + code.size) {
+        return false;
+    }
+
+    const size_t left = code.size - (returnAddress - code.addr);
+    for (const char *text : kAsksAgain) {
+        const Pattern pattern(text);
+        if (pattern.size <= left && pattern.matches(at(code, returnAddress))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+size_t countAskers(const CodeImage &code)
+{
+    size_t count = 0;
+    for (const char *text : kAsksAgain) {
+        const std::string call = std::string("e8 ?? ?? ?? ?? ") + text;
+        count += findAll(code, Pattern(call.c_str()), code.addr, code.addr + code.size, nullptr, 0);
+    }
+    return count;
+}
+
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max)
 {
     char text[16];

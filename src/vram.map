@@ -3,11 +3,8 @@
 libcudart.so.12 {
     global:
         cudaMalloc;
-        cudaMallocPitch;
         cudaMallocArray;
-        cudaMalloc3D;
         cudaMalloc3DArray;
-        cudaMallocMipmappedArray;
     local:
         *;
 };

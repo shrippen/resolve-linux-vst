@@ -172,10 +172,21 @@ void logRefusal(size_t free, size_t needed)
     logMessage("VRAM: %zu MiB frei, %zu MiB sollen frei bleiben: Resolve soll seinen Vorrat leeren", free / kMiB, needed / kMiB);
 }
 
+// Kommt der Aufruf aus der Speicherklasse, die nach einer Absage erneut fragt (sites.h)?
+bool fromResolvesPool(const void *caller)
+{
+    static const CodeImage program = [] {
+        CodeImage image;
+        runningImage(&image);
+        return image;
+    }();
+    return asksAgain(program, reinterpret_cast<uintptr_t>(caller));
+}
+
 // Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
-// Thread immer eine Zusage: Nach rund 4 ms fragt Resolve erneut, manche Stellen (RED-Debayer)
-// genau einmal, und was es dann noch will, braucht es wirklich.
-bool refused(size_t wanted)
+// Thread immer eine Zusage: Nach rund 10 ms fragt Resolve erneut, und was es dann noch will,
+// braucht es wirklich.
+bool refused(size_t wanted, const void *caller)
 {
     static thread_local bool secondTry = false;
     if (secondTry) {
@@ -184,7 +195,7 @@ bool refused(size_t wanted)
     }
 
     Reserve reserve;
-    if (!readReserve(&reserve)) {
+    if (!readReserve(&reserve) || !fromResolvesPool(caller)) {
         return false;
     }
 
@@ -245,7 +256,7 @@ __attribute__((constructor)) void start()
     if (!function) {                                                                                         \
         return kCudaNotInitialized;                                                                          \
     }                                                                                                        \
-    return refused(wanted) ? kCudaOutOfMemory : function(__VA_ARGS__)
+    return refused(wanted, __builtin_return_address(0)) ? kCudaOutOfMemory : function(__VA_ARGS__)
 
 #define EXPORT extern "C" __attribute__((visibility("default")))
 
@@ -254,27 +265,12 @@ EXPORT CudaError cudaMalloc(void **out, size_t size)
     PASS_OR_REFUSE(cudaMalloc, size, out, size);
 }
 
-EXPORT CudaError cudaMallocPitch(void **out, size_t *pitch, size_t width, size_t height)
-{
-    PASS_OR_REFUSE(cudaMallocPitch, width * height, out, pitch, width, height);
-}
-
 EXPORT CudaError cudaMallocArray(void **out, const CudaFormat *format, size_t width, size_t height, unsigned flags)
 {
     PASS_OR_REFUSE(cudaMallocArray, width * atLeastOne(height) * pixelBytes(format), out, format, width, height, flags);
 }
 
-EXPORT CudaError cudaMalloc3D(void *out, CudaExtent extent)
-{
-    PASS_OR_REFUSE(cudaMalloc3D, volume(extent), out, extent);
-}
-
 EXPORT CudaError cudaMalloc3DArray(void **out, const CudaFormat *format, CudaExtent extent, unsigned flags)
 {
     PASS_OR_REFUSE(cudaMalloc3DArray, volume(extent) * pixelBytes(format), out, format, extent, flags);
-}
-
-EXPORT CudaError cudaMallocMipmappedArray(void **out, const CudaFormat *format, CudaExtent extent, unsigned levels, unsigned flags)
-{
-    PASS_OR_REFUSE(cudaMallocMipmappedArray, volume(extent) * pixelBytes(format), out, format, extent, levels, flags);
 }

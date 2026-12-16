@@ -278,8 +278,8 @@ Qt 5 headers; skipped otherwise).
 ## Room on the graphics card
 
 Resolve's GPU code keeps freed buffers in a pool, so its share of the card only grows. When an
-allocation fails, it empties the pool and tries again after about 4 ms. `libresolve-linux-vst-vram.so`
-(`src/vram_reserve.cpp`) uses that: it replaces the six `cudaMalloc…` functions Resolve calls and
+allocation fails, it empties the pool and tries again after about 10 ms. `libresolve-linux-vst-vram.so`
+(`src/vram_reserve.cpp`) uses that: it replaces three `cudaMalloc…` functions Resolve calls and
 answers "out of memory" when less would stay free than another program needs.
 
 ```
@@ -290,15 +290,18 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
 
 - **What has to stay free** is the number in the file minus what that process already occupies
   (NVML). A file nobody holds locked belongs to a dead process and counts for nothing.
+- **Whom it refuses** (`asksAgain` in `src/sites.cpp`): only Resolve's own memory class, known by the
+  instructions after the call. It always asks again. Others do not: the memory Resolve gives the RED
+  decoder passes an error straight on, and so may a plug-in, so they are never refused.
 - **When it refuses** (`src/vram_rule.h`): at most every quarter of a second, and never twice in a row
-  for the same thread. Some places in Resolve try exactly once more; what they still ask for then,
-  Resolve needs and gets.
+  for the same thread. What Resolve still asks for then, it needs and gets.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
   mix with the main library's plain export list.
 
-Measured in Resolve Studio 21.2.2 with an 8K timeline on an RTX 3090: 8.3 GB became about 5 GB, the
-exported frames stayed identical, at the same speed, also with a reserve larger than the card.
+Measured in Resolve Studio 21.2.2 on an RTX 3090 with a reserve larger than the card: an 8K timeline
+went from 8.3 GB to about 5 GB. In 1125 refusals with Fusion effects, noise reduction, the depth map,
+super scale and stabilizing, the same call came again every time, and every frame stayed identical.
 
 ## Finding the hooks again
 
@@ -310,7 +313,7 @@ exported frames stayed identical, at the same speed, also with a reserve larger 
 | `avcodec_find_decoder`, `av_parser_init`, `avformat_write_header` | dynamic symbols, versions `LIBAVCODEC_60` / `LIBAVFORMAT_60` | Resolve ships another FFmpeg major version or stops calling them itself |
 | `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
 | Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale and automatic Wine DPI then use the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
-| `cudaMalloc`, `cudaMallocPitch`, `cudaMallocArray`, `cudaMalloc3D`, `cudaMalloc3DArray`, `cudaMallocMipmappedArray` | dynamic symbols, version `libcudart.so.12` | Resolve ships another CUDA major version; the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht` |
+| `cudaMalloc`, `cudaMallocArray`, `cudaMalloc3DArray` | dynamic symbols, version `libcudart.so.12`, and the instructions after the call (`asksAgain`) | Resolve ships another CUDA major version (the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht`) or the compiler generates that code differently: then nothing is refused and the card stays full |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |
 
 `resolve-linux-vst check` (`build/resolve-check`) checks all of them without starting Resolve. At start

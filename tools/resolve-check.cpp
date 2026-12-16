@@ -67,6 +67,9 @@ void checkResolve(const std::string &path)
         report(false, "not a non-PIE executable");
         return;
     }
+    const size_t askers = countAskers(code);
+    report(askers >= kVramCallers, "places that ask again for GPU memory: %zu (room on the graphics card)", askers);
+
     timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     AacSites s;
@@ -149,11 +152,8 @@ int main(int argc, char **argv)
         {"/bin/resolve", "avformat_write_header", kAvformatVersion, "AAC render"},
         // GPU-Speicher (vram_reserve.cpp, dieselben wie in src/vram.map).
         {"/bin/resolve", "cudaMalloc", kCudaRuntime, "room on the graphics card"},
-        {"/bin/resolve", "cudaMallocPitch", kCudaRuntime, "room on the graphics card"},
         {"/bin/resolve", "cudaMallocArray", kCudaRuntime, "room on the graphics card"},
-        {"/bin/resolve", "cudaMalloc3D", kCudaRuntime, "room on the graphics card"},
         {"/bin/resolve", "cudaMalloc3DArray", kCudaRuntime, "room on the graphics card"},
-        {"/bin/resolve", "cudaMallocMipmappedArray", kCudaRuntime, "room on the graphics card"},
     };
     for (const auto &i : imports) {
         ElfFile elf((dir + i.file).c_str());

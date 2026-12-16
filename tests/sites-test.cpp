@@ -120,8 +120,27 @@ void testNrawSites()
     expect(!findNrawSites(changed.image(), &s, &error) && !error.empty(), "N-RAW: verändertes Muster abgelehnt");
 }
 
+// Was nach dem Aufruf von cudaMalloc steht, in Resolve 21.2.2.
+void testAsksAgain()
+{
+    constexpr uintptr_t kShort = 0x401000, kLong = 0x402000, kRedPool = 0x403000, kRedPlain = 0x403800;
+    Code code;
+    code.put(kShort - 5, {0xe8, 1, 2, 3, 4, 0x85, 0xc0, 0x74, 0x62, 0x89, 0xc5, 0xe8, 5, 6, 7, 8, 0x84, 0xc0});
+    code.put(kLong - 5, {0xe8, 1, 2, 3, 4, 0x85, 0xc0, 0x0f, 0x84, 9, 9, 0, 0, 0x41, 0x89, 0xc4, 0xe8, 5, 6, 7, 8, 0x84, 0xc0});
+    code.put(kRedPool - 5, {0xe8, 1, 2, 3, 4, 0x89, 0xc5, 0x48, 0x89, 0xdf, 0xe8, 5, 6, 7, 8, 0x85, 0xed});
+    code.put(kRedPlain - 5, {0xe8, 1, 2, 3, 4, 0x48, 0x8d, 0x35, 5, 6, 7, 8, 0x89, 0xc7, 0xba});
+    const CodeImage image = code.image();
+    expect(asksAgain(image, kShort), "fragt erneut, kurzer Sprung");
+    expect(asksAgain(image, kLong), "fragt erneut, langer Sprung");
+    expect(!asksAgain(image, kRedPool) && !asksAgain(image, kRedPlain), "Speicher des RED-Decoders");
+    expect(!asksAgain(image, kBase - 1) && !asksAgain(image, kBase + image.size), "außerhalb des Programms");
+    expect(!asksAgain(image, kBase + image.size - 1), "am Ende des Programms");
+    expect(countAskers(image) == 2, "Stellen gezählt");
+}
+
 int main()
 {
+    testAsksAgain();
     testNrawSites();
     testScannerSymbols();
     const Code code = buildCode();
