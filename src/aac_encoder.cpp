@@ -46,23 +46,40 @@ struct AacFfmpeg {
         if (!lib) {
             return;
         }
-        bool ok = load(lib, "avcodec_find_encoder", &findEncoder) && load(lib, "avcodec_alloc_context3", &allocContext)
-                  && load(lib, "avcodec_free_context", &freeContext) && load(lib, "avcodec_open2", &open)
-                  && load(lib, "avcodec_send_frame", &send) && load(lib, "avcodec_receive_packet", &receive)
-                  && load(lib, "av_packet_alloc", &allocPacket) && load(lib, "av_packet_free", &freePacket)
-                  && load(lib, "av_packet_unref", &unrefPacket);
-        ok = ok && load(lib, "av_frame_alloc", &allocFrame) && load(lib, "av_frame_free", &freeFrame)
-             && load(lib, "av_frame_unref", &unrefFrame) && load(lib, "av_frame_get_buffer", &getBuffer)
-             && load(lib, "av_channel_layout_copy", &copyLayout) && load(lib, "av_opt_set_int", &setInt)
-             && load(lib, "av_opt_set", &set);
-        codec = ok ? findEncoder(kCodecAac) : nullptr;
-    }
-
-    template <typename F>
-    static bool load(void *lib, const char *name, F *out)
-    {
-        *out = reinterpret_cast<F>(dlsym(lib, name));
-        return *out != nullptr;
+        // Jeder Name mit dem Feld, in das seine Adresse kommt.
+        const struct {
+            const char *name;
+            void *to;
+        } functions[] = {
+            {"avcodec_find_encoder", &findEncoder},
+            {"avcodec_alloc_context3", &allocContext},
+            {"avcodec_free_context", &freeContext},
+            {"avcodec_open2", &open},
+            {"avcodec_send_frame", &send},
+            {"avcodec_receive_packet", &receive},
+            {"av_packet_alloc", &allocPacket},
+            {"av_packet_free", &freePacket},
+            {"av_packet_unref", &unrefPacket},
+            {"av_frame_alloc", &allocFrame},
+            {"av_frame_free", &freeFrame},
+            {"av_frame_unref", &unrefFrame},
+            {"av_frame_get_buffer", &getBuffer},
+            {"av_channel_layout_copy", &copyLayout},
+            {"av_opt_set_int", &setInt},
+            {"av_opt_set", &set},
+        };
+        for (const auto &f : functions) {
+            void *address = dlsym(lib, f.name);
+            if (!address) {
+                logMessage("AAC-Export: %s fehlt", f.name);
+                return;
+            }
+            memcpy(f.to, &address, sizeof address);
+        }
+        codec = findEncoder(kCodecAac);
+        if (!codec) {
+            logMessage("AAC-Export: Die libavcodec hat keinen AAC-Encoder, also kein AAC beim Rendern (make aac baut eine)");
+        }
     }
 };
 

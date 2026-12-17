@@ -2,12 +2,20 @@
 // Kennt Resolves Plugin-Schnittstelle nicht (aac_export.cpp).
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <vector>
 
-constexpr int kAacFrame = 1024; // Samples je Paket
+constexpr int kAacFrame = 1024;     // Samples je Paket
+constexpr int kAacFrameBits = 6144; // Höchstens so viele Bit je Paket und Kanal
+
+// Die gewünschte Bitrate, höchstens so viel, wie AAC erlaubt (Mono 48 kHz: 288 kbit/s).
+inline int64_t aacBitRate(int64_t wanted, int rate, int channels)
+{
+    return std::min(wanted, int64_t(kAacFrameBits) * channels * rate / kAacFrame);
+}
 
 struct AacFfmpeg;
 

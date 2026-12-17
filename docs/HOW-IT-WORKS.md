@@ -177,7 +177,7 @@ Resolve bundles FFmpeg 6.0 (`/opt/resolve/libs/libavcodec.so.60`), built with
 audio, used by Resolve's `libavformat`) and cannot be swapped for a stock FFmpeg.
 
 `make aac` downloads FFmpeg 6.0 from ffmpeg.org (SHA-256 checked) and builds a `libavcodec` with
-only the AAC and Opus decoders and the AAC and AC-3 parsers. The library replaces `avcodec_find_decoder`,
+only the AAC and Opus decoders, the AAC encoder and the AAC and AC-3 parsers. The library replaces `avcodec_find_decoder`,
 `avcodec_find_decoder_by_name` and `av_parser_init`: when Resolve's FFmpeg finds nothing for AAC,
 it loads the second library (`RTLD_LOCAL`, it uses Resolve's `libavutil`) and returns its decoder.
 Resolve drives it like its own; both are the same version.

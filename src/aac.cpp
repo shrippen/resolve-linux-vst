@@ -6,7 +6,7 @@
 // also nicht gegen ein eigenes FFmpeg 6.0 tauschen.
 //
 // Stattdessen lädt der Lader eine zweite, schlanke libavcodec 6.0 mit nur den Decodern für AAC
-// und Opus (auch der fehlt Resolves FFmpeg; make aac, liegt in ffmpeg-aac/ neben
+// und Opus und dem AAC-Encoder (aac_encoder.cpp; auch Opus fehlt Resolves FFmpeg; make aac, liegt in ffmpeg-aac/ neben
 // libresolve-linux-vst.so) mit RTLD_LOCAL: Sie nutzt Resolves libavutil.so.58, ihre Symbole bleiben unsichtbar (FFmpeg linkt mit -Bsymbolic). Die
 // Funktionen hier ersetzen avcodec_find_decoder, avcodec_find_decoder_by_name und
 // av_parser_init (Resolve und libavformat rufen sie über die PLT): Findet Resolves libavcodec

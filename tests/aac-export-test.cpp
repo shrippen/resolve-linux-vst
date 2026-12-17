@@ -1,6 +1,7 @@
 // Test der Teile des AAC-Exports, die ohne Resolve laufen: welche Pfade das Export-Plugin für
-// sich beansprucht (src/aac_export_path.h), die Umrechnung der Tonwerte (src/aac_export_pcm.h)
-// und das Ersetzen einer eingebundenen Funktion (replaceImport in src/patch.cpp).
+// sich beansprucht (src/aac_export_path.h), die Umrechnung der Tonwerte (src/aac_export_pcm.h),
+// die höchste Bitrate (src/aac_encoder.h) und das Ersetzen einer eingebundenen Funktion (replaceImport in src/patch.cpp).
+#include "../src/aac_encoder.h"
 #include "../src/aac_export_path.h"
 #include "../src/aac_export_pcm.h"
 #include "../src/patch.h"
@@ -36,6 +37,12 @@ void testPcm()
     expect(pcmToFloat(reinterpret_cast<const uint8_t *>(&value), 4, true) == value, "32 Bit Gleitkomma");
 }
 
+void testBitRate()
+{
+    expect(aacBitRate(256000, 48000, 2) == 256000 && aacBitRate(512000, 44100, 6) == 512000, "Bitrate wie gewünscht");
+    expect(aacBitRate(512000, 48000, 1) == 288000, "Mono: höchstens 288 kbit/s bei 48 kHz");
+}
+
 int ownParent()
 {
     return -7;
@@ -56,6 +63,7 @@ int main()
 {
     testPaths();
     testPcm();
+    testBitRate();
     testReplaceImport();
     printf("%s\n", failures ? "FEHLGESCHLAGEN" : "alle Tests bestanden");
     return failures ? 1 : 0;

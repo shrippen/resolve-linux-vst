@@ -75,7 +75,7 @@ cd resolve-linux-vst
 ```
 
 Or run it straight from the checkout without installing: `./start.sh` builds what is missing and
-starts Resolve. Make targets: `all`, `aac` (downloads FFmpeg 6.0 and builds the AAC and Opus decoders),
+starts Resolve. Make targets: `all`, `aac` (downloads FFmpeg 6.0 and builds the AAC and Opus library),
 `test`, `install`/`uninstall` (`PREFIX=…`), `dist`, `editor-test`, `plugin-test` (iZotope and
 Waves through yabridge, local only).
 
@@ -175,7 +175,7 @@ Details and the measurements behind these defaults: [How it works](docs/HOW-IT-W
 ### AAC import
 
 Resolve's bundled FFmpeg is built without the AAC decoder. resolve-linux-vst brings a small
-`libavcodec` 6.0 with only the AAC and Opus decoders (built from the official FFmpeg sources) and hands it
+`libavcodec` 6.0 with only the AAC and Opus decoders and the AAC encoder (built from the official FFmpeg sources) and hands it
 to Resolve when it asks for AAC. For MP4 and MOV it also teaches Resolve's QuickTime reader to
 pass AAC tracks on. The audio is bit-identical to `ffmpeg`'s output except for the encoder
 priming at the very start of some files (the first 1024 samples, 21 ms of near silence). HE-AACv2 in
@@ -202,7 +202,8 @@ Not covered: Vorbis and TrueHD in MKV, and bare sound files (`.aac`, `.ac3`, `.d
 Resolve cannot encode AAC on Linux, but Resolve Studio accepts encoder plug-ins. resolve-linux-vst
 brings one, without a file in `/opt`: in the Deliver page choose MP4 or QuickTime, then **AAC** under
 Audio → Codec. It writes AAC-LC, mono, stereo or 5.1, at 44.1, 48 or 96 kHz; **Bit Rate** goes from 64 to
-512 kb/s (256 unless you change it). The sound starts exactly with the picture.
+512 kb/s (256 unless you change it; take 384 or more for 5.1). A mono track holds at most 288 kb/s
+at 48 kHz. The sound starts exactly with the picture.
 
 Resolve's scripting cannot choose a plug-in's codec. Choose it once in the Deliver page; scripts
 that add and start render jobs then use it.
@@ -316,6 +317,6 @@ Your settings stay in `~/.config/resolve-linux-vst`, `~/.local/share/resolve-lin
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Release archives include an LGPL build of FFmpeg's AAC and Opus decoders and
+MIT, see [LICENSE](LICENSE). Release archives include an LGPL build of FFmpeg's AAC and Opus code and
 Steinberg's VST3 interfaces (MIT): [THIRD-PARTY.md](THIRD-PARTY.md). DaVinci Resolve is a
 trademark of Blackmagic Design; VST is a trademark of Steinberg Media Technologies.

@@ -129,7 +129,8 @@ public:
         rate_ = int(getNumber<uint32_t>(props, "samplingRate", kDvcpUint32, 0));
         channels_ = int(getNumber<uint32_t>(props, "numChannels", kDvcpUint32, 0));
         const uint32_t bits = getNumber<uint32_t>(props, "bitDepth", kDvcpUint32, 0);
-        const int64_t bitRate = int64_t(getNumber<int32_t>(props, kBitRateKey, kDvcpInt32, kBitRateDefault)) * 1000;
+        const int64_t wanted = int64_t(getNumber<int32_t>(props, kBitRateKey, kDvcpInt32, kBitRateDefault)) * 1000;
+        const int64_t bitRate = aacBitRate(wanted, rate_, channels_);
         isFloat_ = getNumber<uint8_t>(props, "isFloat", kDvcpUint8, 0) != 0;
         bytes_ = int(bits / 8);
         if (bytes_ < 2 || bytes_ > 4 || (isFloat_ && bytes_ != 4)) {
