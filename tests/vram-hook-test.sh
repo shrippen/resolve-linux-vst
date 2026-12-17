@@ -14,7 +14,8 @@ cxx=${CXX:-g++}
     -o "$work/libcudart.so.12" tests/fake-cudart.cpp
 # Wie Resolve mit CUDA verbunden, mit einem veränderten Aufruf, und ohne CUDA: Dann lädt sie
 # erst ein Plugin.
-mkdir "$work/late" "$work/changed"
+mkdir "$work/late" "$work/changed" "$work/pie"
+"$cxx" -pie -fPIE -fcf-protection=none -o "$work/pie/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
 "$cxx" -no-pie -fcf-protection=none -DCHANGED -o "$work/changed/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
 "$cxx" -no-pie -fcf-protection=none -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
 "$cxx" -no-pie -fcf-protection=none -Wl,--unresolved-symbols=ignore-all -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl
@@ -52,6 +53,15 @@ if grep -q 'nicht gefunden (cudaMallocArray)' "$work/log"; then
     echo "vram-hook-test: das Protokoll sagt es: ok"
 else
     echo "vram-hook-test: kein Hinweis im Protokoll: FEHLER" >&2
+    fail=1
+fi
+
+: >"$work/log"
+expect "keine Absage, wenn Resolve ein PIE ist" 000 "$work/pie/resolve" again 0 300 300
+if grep -q 'PIE' "$work/log"; then
+    echo "vram-hook-test: auch das steht im Protokoll: ok"
+else
+    echo "vram-hook-test: PIE: kein Hinweis im Protokoll: FEHLER" >&2
     fail=1
 fi
 exit "$fail"

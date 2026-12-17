@@ -150,6 +150,11 @@ void testVramSites()
     red.put(kCalls[1] + 5, {0x89, 0xc5, 0x48, 0x89, 0xdf});
     expect(!findVramSites(red.image(), slots, &s, &error) && error == kVramFunctions[1], "GPU-Speicher: eine Stelle anders");
 
+    Code twice = vramCode();
+    memcpy(&twice.bytes[0x1300], &twice.bytes[kCalls[2] - kBase], 23);
+    twice.rel32(0x401301, kPlt + 32, 0x401305);
+    expect(!findVramSites(twice.image(), slots, &s, &error), "GPU-Speicher: doppelte Stelle abgelehnt");
+
     const uintptr_t others[kVramCalls] = {kGot + 80, kGot + 88, kGot + 96};
     expect(!findVramSites(vramCode().image(), others, &s, &error), "GPU-Speicher: nur fremde Funktionen passen");
 }

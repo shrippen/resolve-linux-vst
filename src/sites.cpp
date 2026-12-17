@@ -462,9 +462,13 @@ bool findVramSites(const CodeImage &code, const uintptr_t (&slots)[kVramCalls], 
         for (size_t i = 0; i < count; ++i) {
             const uintptr_t slot = slotOfCall(code, hits[i]);
             for (size_t k = 0; slot && k < kVramCalls; ++k) {
-                if (slots[k] == slot) {
-                    s->after[k] = hits[i] + kCallSize;
+                if (slots[k] != slot) {
+                    continue;
                 }
+                if (s->after[k]) {
+                    return fail(error, "call not unique");
+                }
+                s->after[k] = hits[i] + kCallSize;
             }
         }
     }
@@ -480,8 +484,8 @@ bool findVramSites(const CodeImage &code, const uintptr_t (&slots)[kVramCalls], 
 bool findVramSites(const ElfFile &elf, VramSites *s, std::string *error)
 {
     CodeImage code;
-    if (!elf.code(&code)) {
-        return fail(error, "no code segment");
+    if (!elf.isExecutable() || !elf.code(&code)) {
+        return fail(error, "PIE or no code segment"); // nur ohne PIE gelten die Adressen der Datei zur Laufzeit
     }
 
     uintptr_t slots[kVramCalls];

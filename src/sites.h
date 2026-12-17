@@ -81,7 +81,7 @@ bool findNrawSites(const CodeImage &code, NrawSites *sites, std::string *error);
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max);
 
 // GPU-Speicher (vram_reserve.cpp): die Aufrufe dieser Funktionen in Resolves eigener
-// Speicherklasse. Nur sie leert bei "Speicher voll" den Vorrat und fragt immer erneut; der
+// Speicherklasse. Nur sie gibt bei "Speicher voll" Vorrat frei und fragt immer erneut; der
 // RED-Decoder zum Beispiel gibt den Fehler gleich weiter.
 constexpr const char *kVramFunctions[] = {"cudaMalloc", "cudaMallocArray", "cudaMalloc3DArray"};
 constexpr size_t kVramCalls = sizeof kVramFunctions / sizeof *kVramFunctions;

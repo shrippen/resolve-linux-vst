@@ -278,7 +278,7 @@ Qt 5 headers; skipped otherwise).
 ## Room on the graphics card
 
 Resolve's GPU code keeps freed buffers in a pool, so its share of the card only grows. When an
-allocation fails, it empties the pool and tries again after about 10 ms. `libresolve-linux-vst-vram.so`
+allocation fails, it frees a part of the pool and tries again after about 10 ms. `libresolve-linux-vst-vram.so`
 (`src/vram_reserve.cpp`) uses that: it replaces three `cudaMalloc…` functions Resolve calls and
 answers "out of memory" when less would stay free than another program needs.
 

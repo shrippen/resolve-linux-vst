@@ -8,7 +8,7 @@
 //                                   │
 //   Resolve ── cudaMalloc… ──► diese Bibliothek ──► libcudart.so.12
 //                  ▲                │
-//                  └─ "Speicher voll": Resolve leert seinen Vorrat und fragt erneut
+//                  └─ "Speicher voll": Resolve gibt Vorrat frei und fragt erneut
 //
 // Eigene Bibliothek, weil die Funktionen genau zu libcudart.so.12 gehören müssen (src/vram.map):
 // Eine andere Bibliothek in Resolve benutzt libcudart.so.11.0, deren Aufrufe bleiben unberührt.

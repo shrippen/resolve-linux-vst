@@ -211,10 +211,10 @@ RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
 Resolve keeps the GPU memory it once used, so over time it fills the card, and a plug-in that
 calculates in another process finds no room. While [klecks-key](https://github.com/shrippen/Klecks-Key),
 the service behind the CorridorKey OFX plug-in, runs, it says how much it needs; resolve-linux-vst then
-tells Resolve that the card is full until it has emptied its store. What Resolve really needs it
-always gets, and the RED decoder is never refused. Without klecks-key nothing changes. The first
-frame after a start may still be refused a few times, because Resolve gives memory back only when it asks for
-more. NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
+tells Resolve that the card is full, and Resolve gives back a part of its store. What Resolve
+really needs it always gets, and the RED decoder is never refused. Without klecks-key nothing
+changes. The first frame after a start may still be refused a few times, because Resolve gives
+memory back only when it asks for more. NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
 
 ## Configuration
 

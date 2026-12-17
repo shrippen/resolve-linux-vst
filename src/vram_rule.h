@@ -32,7 +32,7 @@ inline size_t stillNeeded(size_t reserve, size_t used)
     return used < reserve ? reserve - used : 0;
 }
 
-// Soll Resolve "Speicher voll" hören? Auf die Absage hin leert Resolve seinen Vorrat. Das einmal
+// Soll Resolve "Speicher voll" hören? Auf die Absage hin gibt Resolve einen Teil seines Vorrats frei. Das einmal
 // je Pause: Länger, und Resolve füllt ihn wieder auf; gemessen wurde mit 20 ms nichts langsamer.
 class RefusalRule {
 public:
