@@ -190,7 +190,7 @@ bool fromPool(const void *caller)
 
 // Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
 // Thread immer eine Zusage: Nach rund 10 ms fragt Resolve erneut, und was es dann noch will,
-// braucht es wirklich.
+// braucht es wirklich. Nach einer zweiten Absage fragt es nicht mehr dasselbe (gemessen).
 bool refused(size_t wanted, const void *caller)
 {
     static thread_local bool secondTry = false;

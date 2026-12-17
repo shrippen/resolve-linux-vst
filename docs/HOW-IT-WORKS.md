@@ -299,9 +299,11 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
   mix with the main library's plain export list.
 
-Measured in Resolve Studio 21.2.2 on an RTX 3090 with a reserve larger than the card: an 8K timeline
-went from 8.3 GB to about 5 GB. In 1125 refusals with Fusion effects, noise reduction, the depth map,
-super scale and stabilizing, the same call came again every time, and every frame stayed identical.
+Measured in Resolve Studio 21.2.2 on an RTX 3090: an 8K timeline went from 8.3 GB to 6.2 GB when
+more was asked for than Resolve could give, and the exported frames stayed identical. In 1125
+refusals with Fusion effects, noise reduction, the depth map, super scale and stabilizing, the same
+call came again every time. A second refusal in a row would free about 5 GB more, but Resolve then
+asks for something else, so it has taken another path: that is why there is only one.
 
 ## Finding the hooks again
 
