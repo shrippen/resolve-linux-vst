@@ -32,6 +32,7 @@ resolve-linux-vst fills those gaps at run time:
 | **Categories** | Plug-ins land in Resolve's categories (Dynamics, EQ, Reverb, …) instead of "Uncategorized". |
 | **HiDPI** | Plug-in editors get the right size and scale on scaled displays, including Wine plug-ins. |
 | **AAC import** | MP4, MOV and M4A clips with AAC audio play with sound. |
+| **More sound formats** | MKV and WebM clips with AAC, Opus, AC-3, E-AC-3, DTS, MP2 or ALAC, and MP4/MOV clips with AC-3 or E-AC-3, play with sound. |
 | **AAC render** | MP4/MOV renders with an AAC encoder plug-in such as [FDK-AAC](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) get a correct AAC-LC description, so browsers play them. |
 | **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
@@ -64,7 +65,7 @@ Options: `install.sh --version 2.0.1`, `--prefix DIR`, `--uninstall`.
 <details>
 <summary>Build from source</summary>
 
-Needs `g++` (C++17), `make`, `curl` and `nasm` or `yasm` (for the AAC decoder). For the N-RAW GPU
+Needs `g++` (C++17), `make`, `curl` and `nasm` or `yasm` (for the AAC and Opus decoders). For the N-RAW GPU
 library also `nvcc` (CUDA 12 or newer; default `/opt/cuda/bin/nvcc`, else `make NVCC=…`); without it
 the N-RAW decoder runs on the CPU only.
 
@@ -75,7 +76,7 @@ cd resolve-linux-vst
 ```
 
 Or run it straight from the checkout without installing: `./start.sh` builds what is missing and
-starts Resolve. Make targets: `all`, `aac` (downloads FFmpeg 6.0 and builds the AAC decoder),
+starts Resolve. Make targets: `all`, `aac` (downloads FFmpeg 6.0 and builds the AAC and Opus decoders),
 `test`, `install`/`uninstall` (`PREFIX=…`), `dist`, `editor-test`, `plugin-test` (iZotope and
 Waves through yabridge, local only).
 
@@ -176,10 +177,27 @@ Details and the measurements behind these defaults: [How it works](docs/HOW-IT-W
 ### AAC import
 
 Resolve's bundled FFmpeg is built without the AAC decoder. resolve-linux-vst brings a small
-`libavcodec` 6.0 with only the AAC decoder (built from the official FFmpeg sources) and hands it
+`libavcodec` 6.0 with only the AAC and Opus decoders (built from the official FFmpeg sources) and hands it
 to Resolve when it asks for AAC. For MP4 and MOV it also teaches Resolve's QuickTime reader to
 pass AAC tracks on. The audio is bit-identical to `ffmpeg`'s output except for the encoder
-priming at the very start of some files (the first 1024 samples, 21 ms of near silence).
+priming at the very start of some files (the first 1024 samples, 21 ms of near silence). HE-AACv2 in
+MP4 and MOV is the exception: Resolve reads it as mono, and it sounds wrong.
+
+### Sound in MKV, WebM and MP4
+
+Resolve's MKV reader knows only MP3, AC-3, PCM and FLAC, and plays AC-3 distorted; AC-3 in MP4 and
+MOV is silent. resolve-linux-vst makes these play, decoded by FFmpeg:
+
+| | AAC | Opus | AC-3, E-AC-3 | DTS, MP2, ALAC |
+|---|---|---|---|---|
+| MKV, WebM | added | added | added, AC-3 repaired | added |
+| MP4, MOV | added | Resolve | added | ALAC: Resolve |
+
+5.1 tracks arrive with their channels in the right places; 7.1 tracks in MKV have no channel
+assignment in Resolve.
+
+Not covered: Vorbis and TrueHD in MKV, and bare sound files (`.aac`, `.ac3`, `.dts`, `.ogg`,
+`.opus`, `.mka`).
 
 ### AAC render
 
@@ -231,7 +249,7 @@ memory back only when it asks for more. NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` 
 | `RESOLVE_LINUX_VST_WINE_RESTORE` | File with the Wine DPI to restore (default `~/.local/state/resolve-linux-vst/wine-dpi-restore`); the launcher passes it to Resolve, without it the library leaves the Wine DPI alone |
 | `RESOLVE_LINUX_VST_WINE_DPI` | Wine DPI for yabridge prefixes: `auto` (96 × factor), a number, `prefix` (its own DPI), `0` = leave alone |
 | `RESOLVE_LINUX_VST_FIX_FRAME=0` | Do not resize yabridge's embedding window |
-| `RESOLVE_LINUX_VST_AAC` | `0` = no AAC decoder, or the path of another `libavcodec.so.60` (FFmpeg 6.x) |
+| `RESOLVE_LINUX_VST_AAC` | `0` = no AAC decoder and no further sound formats, or the path of another `libavcodec.so.60` (FFmpeg 6.x) |
 | `RESOLVE_LINUX_VST_NEV=0` | Do not show `.nev` as `.R3D` |
 | `RESOLVE_LINUX_VST_DRAG=0` | Do not correct dragging between screens |
 | `RESOLVE_LINUX_VST_NRAW_DECODE=0` | Let the RED decoder decode N-RAW frames instead of resolve-linux-vst's own decoder; `probe` only measures |
@@ -293,6 +311,6 @@ Your settings stay in `~/.config/resolve-linux-vst`, `~/.local/share/resolve-lin
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Release archives include an LGPL build of FFmpeg's AAC decoder and
+MIT, see [LICENSE](LICENSE). Release archives include an LGPL build of FFmpeg's AAC and Opus decoders and
 Steinberg's VST3 interfaces (MIT): [THIRD-PARTY.md](THIRD-PARTY.md). DaVinci Resolve is a
 trademark of Blackmagic Design; VST is a trademark of Steinberg Media Technologies.

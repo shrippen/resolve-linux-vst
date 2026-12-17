@@ -11,7 +11,7 @@ BUILD ?= build
 
 VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.cpp src/vst3_module.cpp src/vst3_params.cpp
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
-SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
+SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
 
 # Programme ohne -fPIC (alles außer der Bibliothek)
 CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
@@ -32,7 +32,7 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test sound-rule-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test
 # Mit privaten Prüfdaten, nicht in `make test`.
 LOCAL_TESTS := nraw-test
 
@@ -210,7 +210,9 @@ $(BUILD)/editor-test: tools/editor-test.cpp $(BUILD)/libresolve-linux-vst.so
 
 -include $(BUILD)/editor-test.d $(BUILD)/libresolve-linux-vst-nraw-cuda.d
 
-# AAC-Decoder (src/aac.cpp): FFmpeg 6.0 wie in Resolve, nur libavcodec mit AAC. Lädt die
+# AAC- und Opus-Decoder (src/aac.cpp): FFmpeg 6.0 wie in Resolve, nur libavcodec mit diesen
+# beiden. Opus braucht libswresample, die Resolve nicht mitbringt: Sie kommt fest in dieselbe
+# Datei (die geteilte wird vor dem zweiten Linken gelöscht, sonst nähme der Linker sie). Lädt die
 # Quellen von ffmpeg.org, sonst vom BLFS-Spiegel (dieselbe Datei; ffmpeg.org ist von GitHub
 # Actions aus oft nicht erreichbar). Der Patch ist Upstream-Commit effadce6 (neue binutils).
 FFMPEG_VERSION := 6.0
@@ -223,6 +225,18 @@ AAC_LIB        := $(BUILD)/ffmpeg-aac/libavcodec.so.60
 
 aac: $(AAC_LIB)
 
+FFMPEG_OPTIONS := \
+	--enable-shared --enable-static --enable-pic --enable-runtime-cpudetect \
+	--disable-programs --disable-doc --disable-everything \
+	--disable-avdevice --disable-avformat --disable-swscale --disable-postproc \
+	--disable-avfilter --disable-iconv --disable-lzma \
+	--disable-xlib --disable-zlib --disable-bzlib --disable-vaapi --disable-vdpau \
+	--disable-cuda --disable-cuvid --disable-nvdec --disable-nvenc --disable-ffnvcodec \
+	--enable-decoder=aac,aac_fixed,aac_latm,opus --enable-parser=aac,aac_latm,ac3
+# Andere Optionen als beim letzten Bau: neu bauen, sonst fehlt einer vorhandenen Bibliothek das Neue.
+AAC_OPTIONS := $(BUILD)/ffmpeg-aac.options
+$(shell mkdir -p $(BUILD); echo '$(FFMPEG_OPTIONS)' | cmp -s - $(AAC_OPTIONS) || echo '$(FFMPEG_OPTIONS)' > $(AAC_OPTIONS))
+
 $(FFMPEG_TAR):
 	@mkdir -p $(BUILD)
 	for url in $(FFMPEG_URLS); do \
@@ -231,20 +245,16 @@ $(FFMPEG_TAR):
 		echo "$$url: failed, trying the next source" >&2; \
 	done; rm -f $@.part; exit 1
 
-$(AAC_LIB): $(FFMPEG_TAR) tools/ffmpeg-binutils.patch
+$(AAC_LIB): $(FFMPEG_TAR) tools/ffmpeg-binutils.patch $(AAC_OPTIONS)
 	rm -rf $(FFMPEG_SRC) $(BUILD)/ffmpeg-aac-build
 	tar -C $(BUILD) -xf $(FFMPEG_TAR)
 	patch -d $(FFMPEG_SRC) -p1 < tools/ffmpeg-binutils.patch
 	mkdir -p $(BUILD)/ffmpeg-aac-build
-	cd $(BUILD)/ffmpeg-aac-build && $(abspath $(FFMPEG_SRC))/configure \
-		--enable-shared --disable-static --enable-runtime-cpudetect \
-		--disable-programs --disable-doc --disable-everything \
-		--disable-avdevice --disable-avformat --disable-swscale --disable-postproc \
-		--disable-avfilter --disable-swresample --disable-iconv --disable-lzma \
-		--disable-xlib --disable-zlib --disable-bzlib --disable-vaapi --disable-vdpau \
-		--disable-cuda --disable-cuvid --disable-nvdec --disable-nvenc --disable-ffnvcodec \
-		--enable-decoder=aac,aac_fixed,aac_latm --enable-parser=aac,aac_latm,ac3 >/dev/null
+	cd $(BUILD)/ffmpeg-aac-build && $(abspath $(FFMPEG_SRC))/configure $(FFMPEG_OPTIONS) >/dev/null
 	$(MAKE) -C $(BUILD)/ffmpeg-aac-build
+	cd $(BUILD)/ffmpeg-aac-build && rm -f libswresample/libswresample.so* libavcodec/libavcodec.so*
+	$(MAKE) -C $(BUILD)/ffmpeg-aac-build -o libswresample/libswresample.so libavcodec/libavcodec.so
+	! readelf -d $(BUILD)/ffmpeg-aac-build/libavcodec/libavcodec.so.60 | grep -q 'NEEDED.*swresample'
 	mkdir -p $(dir $@)
 	strip --strip-unneeded -o $@ $(BUILD)/ffmpeg-aac-build/libavcodec/libavcodec.so.60
 

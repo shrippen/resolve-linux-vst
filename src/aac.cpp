@@ -5,16 +5,16 @@
 // außerdem von Blackmagic erweitert (AVS3-Audio, von Resolves libavformat benutzt), lässt sich
 // also nicht gegen ein eigenes FFmpeg 6.0 tauschen.
 //
-// Stattdessen lädt der Lader eine zweite, schlanke libavcodec 6.0 mit nur dem AAC-Decoder
-// (make aac, liegt in ffmpeg-aac/ neben libresolve-linux-vst.so) mit RTLD_LOCAL: Sie nutzt Resolves
-// libavutil.so.58, ihre Symbole bleiben unsichtbar (FFmpeg linkt mit -Bsymbolic). Die
+// Stattdessen lädt der Lader eine zweite, schlanke libavcodec 6.0 mit nur den Decodern für AAC
+// und Opus (auch der fehlt Resolves FFmpeg; make aac, liegt in ffmpeg-aac/ neben
+// libresolve-linux-vst.so) mit RTLD_LOCAL: Sie nutzt Resolves libavutil.so.58, ihre Symbole bleiben unsichtbar (FFmpeg linkt mit -Bsymbolic). Die
 // Funktionen hier ersetzen avcodec_find_decoder, avcodec_find_decoder_by_name und
 // av_parser_init (Resolve und libavformat rufen sie über die PLT): Findet Resolves libavcodec
-// nichts und geht es um AAC, kommt der Decoder bzw. Parser aus der zweiten Bibliothek.
+// nichts und geht es um AAC oder Opus, kommt der Decoder bzw. Parser aus der zweiten Bibliothek.
 // Resolves libavcodec betreibt ihn dann wie einen eigenen; beide sind dieselbe Version, die
 // internen Strukturen passen.
 //
-// Der Weg von MP4/MOV dorthin steht in aac_mov.cpp, das Rendern in aac_render.cpp.
+// Der Weg von MP4/MOV dorthin steht in aac_mov.cpp, der von MKV/WebM in sound_mkv.cpp, das Rendern in aac_render.cpp.
 
 #include "aac.h"
 
@@ -33,9 +33,10 @@
 
 namespace {
 
-bool isAac(int id)
+// Was die zweite Bibliothek kann und Resolves nicht.
+bool isOwn(int id)
 {
-    return id == kCodecAac || id == kCodecAacLatm;
+    return id == kCodecAac || id == kCodecAacLatm || id == kCodecOpus;
 }
 
 bool isAacName(const char *name)
@@ -100,7 +101,7 @@ EXPORT const void *avcodec_find_decoder(int id)
     static bool isFfmpeg60 = false;
     static F real = realFunction<F>("avcodec_find_decoder", &isFfmpeg60);
     const void *codec = real ? real(id) : nullptr;
-    if (!codec && isFfmpeg60 && isAac(id))
+    if (!codec && isFfmpeg60 && isOwn(id))
         if (static F own = aacFunction<F>("avcodec_find_decoder"); own)
             codec = own(id);
     return codec;
@@ -127,7 +128,7 @@ EXPORT void *av_parser_init(int id)
     static bool isFfmpeg60 = false;
     static F real = realFunction<F>("av_parser_init", &isFfmpeg60);
     void *parser = real ? real(id) : nullptr;
-    if (!parser && isFfmpeg60 && isAac(id))
+    if (!parser && isFfmpeg60 && isOwn(id))
         if (static F own = aacFunction<F>("av_parser_init"); own)
             parser = own(id);
     return parser;

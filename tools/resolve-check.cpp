@@ -73,6 +73,26 @@ void checkVram(const ElfFile &elf)
     }
 }
 
+// Ton in MKV/WebM (sound_mkv.cpp) und AC-3 in MP4/MOV (aac_mov.cpp).
+void checkSound(const CodeImage &code)
+{
+    using UL = unsigned long;
+    std::string error;
+    Ac3Sites ac3;
+    if (findAc3Sites(code, &ac3, &error)) {
+        report(true, "AC-3 and E-AC-3 in MP4/MOV %#lx, %#lx", UL(ac3.ac3At), UL(ac3.eac3At));
+    } else {
+        report(false, "AC-3 in MP4/MOV: %s", error.c_str());
+    }
+    MkvSites mkv;
+    if (findMkvSites(code, &mkv, &error)) {
+        report(true, "sound in MKV/WebM: track selection %#lx, first packet %#lx, decode loop %#lx", UL(mkv.idAt),
+               UL(mkv.releaseAt), UL(mkv.startCompare));
+    } else {
+        report(false, "sound in MKV/WebM: %s", error.c_str());
+    }
+}
+
 void checkResolve(const std::string &path)
 {
     printf("%s\n", path.c_str());
@@ -83,6 +103,7 @@ void checkResolve(const std::string &path)
         return;
     }
     checkVram(elf);
+    checkSound(code);
 
     timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);

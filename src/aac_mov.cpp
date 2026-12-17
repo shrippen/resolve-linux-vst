@@ -26,6 +26,8 @@
 #include "patch.h"
 #include "process.h"
 #include "sites.h"
+#include "sound_mkv.h"
+#include "sound_rule.h"
 
 #define EXPORT extern "C" __attribute__((visibility("default"), used))
 
@@ -48,19 +50,29 @@
 // etwa 1024 Samples bei Dateien von libfaac). Mit AV_CODEC_FLAG2_SKIP_MANUAL gibt es jeden
 // Frame aus und meldet den Vorlauf nur als Zusatzdaten.
 //
+// AC-3 und E-AC-3: Der Decoder liefert Gleitkomma mit 32 Bit. Das trägt der QuickTime-Leser nur
+// bei mp4a und .mp3 in die Spur ein (rbx; 0x628e566), bei 'ac-3' und 'ec-3' bleiben die 16 Bit
+// aus der Datei, und Resolve verwirft jeden Frame oder liest ihn als Ganzzahl. resolveVstAc3Entry
+// trägt es wie bei mp4a ein (eax = FourCC).
+//
 // Tabelle FourCC → AVCodecID: std::map<uint32_t, int> (libc++, 0x297ed7f0), angelegt beim
 // Start von Resolve.
+
+constexpr uint32_t kFourccMp4a = 0x6d703461;
 
 extern "C" {
 __attribute__((visibility("hidden"))) uintptr_t resolveVstSwitchTargets[3];
 __attribute__((visibility("hidden"))) uintptr_t resolveVstCodecTargets[2];
-__attribute__((visibility("hidden"))) void resolveVstAacPrepare(void *decoder, void *context);
+__attribute__((visibility("hidden"))) void resolveVstAacPrepare(void *decoder, void *context, int codec);
 void resolveVstSwitch();
 void resolveVstCodec();
+void resolveVstAc3Entry();
+__attribute__((visibility("hidden"))) uintptr_t resolveVstAc3Next;
 }
 
 // Die Zahlen im Assembler unten sind die aus ffmpeg60.h.
-static_assert(kCodecAlac == 0x15010 && kCodecFlac == 0x1500c && kCodecAac == 0x15002);
+static_assert(kCodecAlac == 0x15010 && kCodecFlac == 0x1500c && kCodecAac == 0x15002 && kCodecOpus == 0x1503c);
+static_assert(kFourccAac == 0x61616320 && kFourccMp4a == 0x6d703461 && kFourccAc3 == 0x61632d33 && kFourccEac3 == 0x65632d33);
 
 asm(R"(
     .intel_syntax noprefix
@@ -76,6 +88,10 @@ resolveVstSwitch:
 2:  cmp r12d, 0x61616320                    # 'aac ': wie '.mp3' und 'flac'
     je 3f
     cmp r12d, 0x6d703461                    # 'mp4a'
+    je 3f
+    cmp r12d, 0x61632d33                    # 'ac-3'
+    je 3f
+    cmp r12d, 0x65632d33                    # 'ec-3'
     jne 1f
 3:  jmp qword ptr [rip + resolveVstSwitchTargets + 8]
 1:  jmp qword ptr [rip + resolveVstSwitchTargets + 16]
@@ -90,24 +106,34 @@ resolveVstCodec:
     cmp ecx, 0x1500c                        # FLAC
     je 2f
     cmp ecx, 0x15002                        # AAC
+    je 3f
+    cmp ecx, 0x1503c                        # Opus
     jne 1f
-    push rax
+3:  push rax
     sub rsp, 8
     mov rdi, rbx
     mov rsi, rax
+    mov edx, ecx
     call resolveVstAacPrepare
     add rsp, 8
     pop rax
 1:  jmp qword ptr [rip + resolveVstCodecTargets]
 2:  jmp qword ptr [rip + resolveVstCodecTargets + 8]
     .size resolveVstCodec, . - resolveVstCodec
+
+    .p2align 4
+    .type resolveVstAc3Entry, @function
+resolveVstAc3Entry:
+    mov dword ptr [rbx + 0x218], eax        # FourCC, 'ac-3' oder 'ec-3'
+    mov dword ptr [rbx + 0x230], 32         # Bit je Sample
+    or byte ptr [rbx + 0x21c], 1            # Gleitkomma
+    mov edx, eax
+    jmp qword ptr [rip + resolveVstAc3Next]
+    .size resolveVstAc3Entry, . - resolveVstAc3Entry
     .att_syntax prefix
 )");
 
 namespace {
-
-constexpr uint32_t kFourccAac = 0x61616320; // 'aac '
-constexpr uint32_t kFourccMp4a = 0x6d703461;
 
 struct ByteVector { // libc++ std::vector<uint8_t>
     uint8_t *begin, *end, *capacity;
@@ -122,6 +148,21 @@ std::string hex(const uint8_t *p, size_t n)
         s += b;
     }
     return n > 48 ? s + "…" : s;
+}
+
+void patchAc3(const CodeImage &code)
+{
+    Ac3Sites sites;
+    std::string error;
+    if (!findAc3Sites(code, &sites, &error)) {
+        logMessage("AAC: %s, kein Ton aus AC-3 und E-AC-3 in MP4/MOV; resolve-linux-vst check", error.c_str());
+        return;
+    }
+    resolveVstAc3Next = sites.next;
+    void *entry = reinterpret_cast<void *>(&resolveVstAc3Entry);
+    if (!patchJumpIndirect(sites.ac3At, kAc3EntryLen, entry) || !patchJumpIndirect(sites.eac3At, kAc3EntryLen, entry)) {
+        logMessage("AAC: AC-3 in MP4/MOV: Anpassen fehlgeschlagen");
+    }
 }
 
 void patchResolve()
@@ -154,6 +195,10 @@ void patchResolve()
     resolveVstCodecTargets[1] = sites.codecExtradata;
     mapInsert(map, kFourccAac, kCodecAac);
     mapInsert(map, kFourccMp4a, kCodecAac);
+    mapInsert(map, kFourccEac3, kCodecEac3);
+    mapInsert(map, kFourccOpus, kCodecOpus); // ab hier nur für MKV (sound_mkv.cpp)
+    mapInsert(map, kFourccDts, kCodecDts);
+    mapInsert(map, kFourccMp2, kCodecMp2);
     bool ok = patchJumpIndirect(sites.codecAt, 24, reinterpret_cast<void *>(&resolveVstCodec))
               && patchJumpIndirect(sites.switchAt, kJumpIndirectLen, reinterpret_cast<void *>(&resolveVstSwitch));
     using UL = unsigned long;
@@ -162,6 +207,10 @@ void patchResolve()
                    UL(sites.switchAt), UL(sites.codecAt), UL(sites.codecMap));
     else
         logMessage("AAC: Anpassen fehlgeschlagen");
+    if (ok) {
+        patchAc3(code);
+        patchMkvSound(code);
+    }
 }
 
 using MainFunction = int (*)(int, char **, char **);
@@ -175,9 +224,9 @@ int wrappedMain(int argc, char **argv, char **env)
 
 } // namespace
 
-// Vor avcodec_open2 (aus resolveVstCodec, nur für AAC): Spurbeschreibung → extradata,
+// Vor avcodec_open2 (aus resolveVstCodec, nur für AAC und Opus): Spurbeschreibung → extradata,
 // Vorlauf nicht verwerfen.
-void resolveVstAacPrepare(void *decoder, void *context)
+void resolveVstAacPrepare(void *decoder, void *context, int codec)
 {
     auto *ctx = static_cast<uint8_t *>(context);
     *reinterpret_cast<int *>(ctx + kContextFlags2) |= kFlag2SkipManual;
@@ -197,7 +246,24 @@ void resolveVstAacPrepare(void *decoder, void *context)
     size_t ascLen = 0;
     int objectType = -1;
     static std::once_flag logged;
-    if (have && audioSpecificConfig(data.begin, n, &asc, &ascLen, &objectType)) {
+    bool found = have && n > 0;
+    if (codec == kCodecAac) {
+        found = have && audioSpecificConfig(data.begin, n, &asc, &ascLen, &objectType);
+    } else { // Opus: der Kopf steht in der Spur, wie FFmpeg ihn will
+        asc = data.begin;
+        ascLen = n;
+    }
+    // In MP4/MOV nimmt Resolve die Kanäle in der Reihenfolge der Datei an (C L R Ls Rs LFE),
+    // FFmpeg ordnet sie sonst um (L R C LFE Ls Rs): 5.1 kam vertauscht. In MKV steht keine
+    // Beschreibung mit Objekttyp in der Spur, dort gilt FFmpegs Reihenfolge (sound_mkv.cpp).
+    if (found && objectType >= 0) {
+        using SetInt = int (*)(void *, const char *, int64_t, int);
+        static auto avOptSetInt = reinterpret_cast<SetInt>(dlsym(RTLD_DEFAULT, "av_opt_set_int"));
+        if (avOptSetInt) {
+            avOptSetInt(ctx, "channel_order", kChannelOrderCoded, kOptSearchChildren);
+        }
+    }
+    if (found) {
         using Alloc = void *(*)(size_t);
         static auto avMallocz = reinterpret_cast<Alloc>(dlsym(RTLD_DEFAULT, "av_mallocz"));
         if (avMallocz)
@@ -207,11 +273,11 @@ void resolveVstAacPrepare(void *decoder, void *context)
                 extradataSize = int(ascLen);
             }
         std::call_once(logged, [&] {
-            logMessage("AAC: AudioSpecificConfig %s (Spurdaten %s, Objekttyp %#x)", hex(asc, ascLen).c_str(),
+            logMessage("AAC: Zusatzdaten %s (Spurdaten %s, Objekttyp %#x)", hex(asc, ascLen).c_str(),
                        hex(data.begin, n).c_str(), objectType);
         });
     } else {
-        logMessage("AAC: keine AudioSpecificConfig in der Spur (%s, %zu Bytes: %s)", have ? "da" : "fehlt", n,
+        logMessage("AAC: keine Zusatzdaten für den Decoder in der Spur (%s, %zu Bytes: %s)", have ? "da" : "fehlt", n,
                    hex(data.begin, n).c_str());
     }
     free(data.begin);
