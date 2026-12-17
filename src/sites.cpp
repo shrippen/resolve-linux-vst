@@ -410,6 +410,131 @@ bool findAacSites(const CodeImage &code, AacSites *s, std::string *error)
     return true;
 }
 
+// 0x628e87b und 0x628e527: mov [rbx+0x218], FourCC; mov edx, FourCC; jmp kurz
+bool findAc3Sites(const CodeImage &code, Ac3Sites *s, std::string *error)
+{
+    *s = {};
+    const uintptr_t from = code.addr, to = code.addr + code.size;
+    if (!findOne(code, "c7 83 18 02 00 00 33 2d 63 61 ba 33 2d 63 61 eb ??", from, to, &s->ac3At)) {
+        return fail(error, "track entry 'ac-3' not found or not unique");
+    }
+    if (!findOne(code, "c7 83 18 02 00 00 33 2d 63 65 ba 33 2d 63 65 e9 ?? ?? ?? ??", from, to, &s->eac3At)) {
+        return fail(error, "track entry 'ec-3' not found or not unique");
+    }
+    s->next = s->ac3At + kAc3EntryLen + rel8(code, s->ac3At + kAc3EntryLen - 1);
+    if (s->eac3At + 20 + rel32(code, s->eac3At + 16) != s->next) {
+        return fail(error, "track entries 'ac-3' and 'ec-3' continue at different places");
+    }
+    return true;
+}
+
+// Funktionen des MKV-Lesers, an ihrem Anfang erkannt (Adressen aus 21.2.2).
+bool findMkvFunctions(const CodeImage &code, MkvSites *s, std::string *error)
+{
+    const uintptr_t from = code.addr, to = code.addr + code.size;
+    struct {
+        const char *pattern, *missing;
+        uintptr_t *out;
+    } const functions[] = {
+        // 0x5e61740: push …; sub rsp, 0x48; mov eax, 3; test esi, esi; js
+        {"55 41 57 41 56 41 55 41 54 53 48 83 ec 48 b8 03 00 00 00 85 f6 0f 88 ?? ?? ?? ?? 48 89 d3 49 89 fe 41 89 f4",
+         "track info not found or not unique", &s->trackInfo},
+        // 0x5e64010: push …; sub rsp, 0x28; cmp [rdi+0x98], 0; je; mov rbx, rdi; mov [rsp+0x10], rdx
+        {"55 41 57 41 56 41 55 41 54 53 48 83 ec 28 48 83 bf 98 00 00 00 00 0f 84 ?? ?? ?? ?? 48 89 fb 48 89 54 24 10",
+         "packet lookup not found or not unique", &s->lookup},
+        // 0x5e5a0b0: push …; mov r14, rcx; mov rbx, rdx; mov r15, rdi; mov ebp, [rdx]; mov rdi, [rdi+8]
+        {"55 41 57 41 56 41 55 41 54 53 50 49 89 ce 48 89 d3 49 89 ff 8b 2a 48 8b 7f 08 48 8b 07 ff 50 20",
+         "sample read not found or not unique", &s->read},
+        // 0x5e638d0: mov eax, [rdi+0x3c]; cvtsi2sd xmm0, rax; movsd [rsi], xmm0; mov eax, [rdi+0x30];
+        // dec eax; cmp eax, 6; ja
+        {"8b 47 3c f2 48 0f 2a c0 f2 0f 11 06 8b 47 30 ff c8 83 f8 06 77", "source description not found or not unique",
+         &s->description},
+    };
+    for (const auto &f : functions) {
+        if (!findOne(code, f.pattern, from, to, f.out)) {
+            return fail(error, f.missing);
+        }
+    }
+    // 0x5e63950, direkt hinter der Beschreibung: push …; sub rsp, 0x28; mov rbx, rsi; mov rcx, [rdi+0x28]
+    if (!findOne(code, "55 41 57 41 56 41 55 41 54 53 48 83 ec 28 48 89 f3 48 8b 4f 28", s->description,
+                 s->description + 0x100, &s->extension)) {
+        return fail(error, "source private data not found behind the description");
+    }
+    return true;
+}
+
+// Umgang mit dem ersten Paket der Spur, hinter dem Zweig für AC-3 und MP3.
+bool findMkvFirstPacket(const CodeImage &code, MkvSites *s, std::string *error)
+{
+    const uintptr_t from = s->idAc3, to = s->idAc3 + 0x400;
+    // 0x5e60cfc: test r14d, r14d; jne Fehler; call pool; mov rdi, rax; mov rsi, rbp; call release; jmp
+    uintptr_t hit;
+    if (!findOne(code, "45 85 f6 0f 85 ?? ?? ?? ?? e8 ?? ?? ?? ?? 48 89 c7 48 89 ee e8 ?? ?? ?? ?? e9", from, to, &hit)) {
+        return fail(error, "first packet: release not found");
+    }
+    s->releaseAt = hit + 9;
+    s->pool = hit + 14 + rel32(code, hit + 10);
+    s->release = hit + 25 + rel32(code, hit + 21);
+    const uintptr_t next = hit + 30 + rel32(code, hit + 26);
+    // 0x5e60dd6: mov rdx, [rsp+0x60]; mov rcx, [rsp+0x78]; test bl, bl; mov r14, [rsp]; je AC-3;
+    // lea r8, [rsp+0x30]; call MP3; jmp fertig; AC-3: lea r8, [rsp+0x30]; call AC-3; fertig:
+    if (!findOne(code, "48 8b 54 24 60 48 8b 4c 24 78 84 db 4c 8b 34 24 74 0c 4c 8d 44 24 30 e8 ?? ?? ?? ?? eb 0a 4c 8d 44 24 30 e8",
+                 from, to, &hit)
+        || hit != next) {
+        return fail(error, "first packet: parsing not found behind the release");
+    }
+    s->parseMp3 = hit + 28 + rel32(code, hit + 24);
+    s->parsed = hit + 40;
+    s->parse = s->parsed + rel32(code, hit + 36);
+    return true;
+}
+
+bool findMkvSites(const CodeImage &code, MkvSites *s, std::string *error)
+{
+    *s = {};
+    const uintptr_t from = code.addr, to = code.addr + code.size;
+
+    // Auswahl der Tonspuren (0x5e609cc): movzx ecx, [r12+0x78]; test cl, 1; je kurz;
+    // mov rdx, [r12+0x80]; jmp; kurz: mov edx, ecx; shr dl, 1; movzx edx, dl; add rdx, -5; …
+    if (!findOne(code, "41 0f b6 4c 24 78 f6 c1 01 74 0a 49 8b 94 24 80 00 00 00 eb 07 89 ca d0 ea 0f b6 d2 48 83 c2 fb",
+                 from, to, &s->idAt)) {
+        return fail(error, "track selection: codec id not found or not unique");
+    }
+    s->idNext = s->idAt + kMkvIdLen;
+    // Zweig für AC-3 (0x5e60bcb): mov eax, 3; xor ebx, ebx; lea rcx, [rsp+0x38]
+    if (!findOne(code, "b8 03 00 00 00 31 db 48 8d 4c 24 38", s->idAt, s->idAt + 0x400, &s->idAc3)) {
+        return fail(error, "track selection: AC-3 branch not found");
+    }
+    if (!findMkvFirstPacket(code, s, error)) {
+        return false;
+    }
+    // push r15, r14, r12, rbx; sub rsp, 0x68; mov r14, r8
+    uintptr_t hit;
+    if (!findOne(code, "41 57 41 56 41 54 53 48 83 ec 68 4d 89 c6", s->parse, s->parse + 1, &hit)) {
+        return fail(error, "AC-3 parser starts differently");
+    }
+    if (!findMkvFunctions(code, s, error)) {
+        return false;
+    }
+
+    // Decoderklasse (0x5e5a24f): mov eax, [r12+0x30]; cmp eax, 'ac-3'; je; cmp eax, '.mp3'; jne
+    if (!findOne(code, "41 8b 44 24 30 3d 33 2d 63 61 74 0b 3d 33 70 6d 2e 0f 85 ?? ?? ?? ??", from, to, &s->prerollAt)) {
+        return fail(error, "decode: preroll not found or not unique");
+    }
+    s->prerollYes = s->prerollAt + kMkvPrerollLen;
+    s->prerollNo = s->prerollYes + rel32(code, s->prerollAt + 19);
+    // Schleife (0x5e5a42c): cmp [rsp], rbp; jae Ende; lea rax, [r12+0x98]
+    if (!findOne(code, "48 39 2c 24 0f 83 ?? ?? ?? ?? 49 8d 84 24 98 00 00 00", from, to, &hit)) {
+        return fail(error, "decode loop: start not found or not unique");
+    }
+    s->startCompare = hit + 4;
+    if (!findOne(code, "48 39 2c 24 0f 82", hit + 4, hit + 0x800, &hit)) {
+        return fail(error, "decode loop: end not found");
+    }
+    s->loopCompare = hit + 4;
+    return true;
+}
+
 // Die Muster stammen aus REDR3D-x64.so von Resolve 21.1.1 (Adresse 0x237170). Eine Funktion
 // ohne Symbol: fastticolib dekodiert einen Frame. Die ersten 17 Byte (kNrawPrologLen) haben
 // keinen RIP-Bezug und lassen sich in ein Trampolin kopieren; der Rest legt fest, dass es die

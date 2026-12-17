@@ -11,19 +11,32 @@ constexpr const char *kAvcodecVersion = "LIBAVCODEC_60";
 constexpr const char *kAvformatVersion = "LIBAVFORMAT_60";
 
 // enum AVCodecID (libavcodec/codec_id.h)
+constexpr int kCodecMp2 = 0x15000;
 constexpr int kCodecMp3 = 0x15001;
 constexpr int kCodecAac = 0x15002;
 constexpr int kCodecAc3 = 0x15003;
+constexpr int kCodecDts = 0x15004;
 constexpr int kCodecFlac = 0x1500c;
 constexpr int kCodecAlac = 0x15010;
+constexpr int kCodecEac3 = 0x15028;
 constexpr int kCodecAacLatm = 0x15031;
+constexpr int kCodecOpus = 0x1503c;
 constexpr int kInputPadding = 64; // AV_INPUT_BUFFER_PADDING_SIZE
 
 // AVCodecContext in FFmpeg 6.0
 constexpr size_t kContextFlags2 = 0x50;
 constexpr size_t kContextExtradata = 0x58;
 constexpr size_t kContextExtradataSize = 0x60;
+constexpr size_t kContextSampleRate = 0x160;
+constexpr size_t kContextChannels = 0x394; // ch_layout.nb_channels
+constexpr int kOptSearchChildren = 1;  // AV_OPT_SEARCH_CHILDREN
+constexpr int kChannelOrderCoded = 1;  // AAC, Option channel_order
 constexpr int kFlag2SkipManual = 1 << 29; // AV_CODEC_FLAG2_SKIP_MANUAL
+
+// AVPacket und AVFrame in FFmpeg 6.0
+constexpr size_t kPacketData = 0x18;
+constexpr size_t kFrameSamples = 0x70;
+constexpr size_t kFrameFormat = 0x74;
 
 // AVFormatContext, AVStream, AVCodecParameters in FFmpeg 6.0 (libavformat 60)
 constexpr size_t kFormatNbStreams = 0x2c;

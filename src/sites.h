@@ -66,6 +66,47 @@ struct AacSites {
 // Sucht alle Stellen; bei Fehlschlag steht in `error`, welches Muster nicht passte.
 bool findAacSites(const CodeImage &code, AacSites *sites, std::string *error);
 
+// AC-3 und E-AC-3 in MP4/MOV (aac_mov.cpp): wo der QuickTime-Leser den FourCC der Spur einträgt.
+struct Ac3Sites {
+    uintptr_t ac3At = 0; // kAc3EntryLen Byte: mov [rbx+0x218], FourCC; mov edx, FourCC; jmp weiter
+    uintptr_t eac3At = 0;
+    uintptr_t next = 0; // gemeinsames Ziel beider Sprünge
+};
+constexpr size_t kAc3EntryLen = 17;
+
+bool findAc3Sites(const CodeImage &code, Ac3Sites *sites, std::string *error);
+
+// Ton in MKV/WebM (sound_mkv.cpp): Auswahl der Tonspuren, Funktionen des MKV-Lesers und zwei
+// Vergleiche in der FFmpeg-Decoderklasse.
+struct MkvSites {
+    uintptr_t idAt = 0;        // kMkvIdLen Byte: CodecID der Spur (r12) laden, Länge nach rdx
+    uintptr_t idNext = 0;      // dahinter: nach der Länge verzweigen
+    uintptr_t idAc3 = 0;       // Zweig für AC-3
+    uintptr_t releaseAt = 0;   // kMkvReleaseLen Byte: erstes Paket freigeben, dann auswerten
+    uintptr_t pool = 0;        // () → Verwaltung der Puffer
+    uintptr_t release = 0;     // (Verwaltung, Puffer)
+    uintptr_t parseMp3 = 0;    // wie parse, für MP3
+    uintptr_t parsed = 0;      // hinter der Auswertung
+    uintptr_t parse = 0;       // (?, ?, Paket, Länge, Angaben): AC-3-Kopf → Kanäle, Rate, Samples je Paket
+    uintptr_t trackInfo = 0;   // (Leser, Spurnummer, Ausgabe)
+    uintptr_t lookup = 0;      // (Quelle, Paketnummer, …): Paket in der Datei suchen
+    uintptr_t description = 0; // (Quelle, Ausgabe): Rate, FourCC, …
+    uintptr_t extension = 0;   // (Quelle, std::vector<uint8_t>*): Zusatzdaten der Spur
+    uintptr_t read = 0;         // (Decoder, Sample, Zahl*, Ausgabe): Samples lesen
+    uintptr_t prerollAt = 0;    // kMkvPrerollLen Byte: FourCC ac-3 oder .mp3? (r12 = Decoder)
+    uintptr_t prerollYes = 0;   // dahinter: Decoder leeren, vier Pakete früher beginnen
+    uintptr_t prerollNo = 0;    // gleich mit dem gesuchten Paket beginnen
+    uintptr_t startCompare = 0; // jae rel32: Paketanfang ohne Vorzeichen verglichen
+    uintptr_t loopCompare = 0;  // jb rel32, am Ende der Schleife
+};
+constexpr size_t kMkvIdLen = 28;
+constexpr size_t kMkvReleaseLen = 21;
+constexpr size_t kMkvPrerollLen = 23;
+constexpr size_t kMkvPrologLen = 14;            // parse, trackInfo, lookup, extension, read
+constexpr size_t kMkvDescriptionPrologLen = 15; // ganze Befehle, ohne RIP-Bezug
+
+bool findMkvSites(const CodeImage &code, MkvSites *sites, std::string *error);
+
 // N-RAW (nraw.cpp): die Dekodierfunktion von fastticolib in REDR3D-x64.so.
 struct NrawSites {
     uintptr_t decode = 0; // Anfang; die ersten kNrawPrologLen Byte sind frei von RIP-Bezug
