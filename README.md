@@ -19,8 +19,8 @@
 
 DaVinci Resolve on Linux ships the complete VST host of the Windows and macOS versions, but the
 one function that loads a plug-in is an empty stub, so Resolve never finds a single plug-in. It
-also refuses AAC audio (phones, cameras, screen recordings) and Nikon's N-RAW video, and its MP4
-renders with an AAC encoder plug-in miss the AAC profile, so browsers play them without sound.
+also refuses AAC audio (phones, cameras, screen recordings) and Nikon's N-RAW video, and it cannot
+render AAC.
 
 resolve-linux-vst fills those gaps at run time:
 
@@ -33,7 +33,7 @@ resolve-linux-vst fills those gaps at run time:
 | **HiDPI** | Plug-in editors get the right size and scale on scaled displays, including Wine plug-ins. |
 | **AAC import** | MP4, MOV and M4A clips with AAC audio play with sound. |
 | **More sound formats** | MKV and WebM clips with AAC, Opus, AC-3, E-AC-3, DTS, MP2 or ALAC, and MP4/MOV clips with AC-3 or E-AC-3, play with sound. |
-| **AAC render** | MP4/MOV renders with an AAC encoder plug-in such as [FDK-AAC](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) get a correct AAC-LC description, so browsers play them. |
+| **AAC render** | Resolve Studio offers AAC as audio codec for MP4 and MOV; browsers and phones play the files. |
 | **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
 | **Room on the graphics card** | Resolve gives back GPU memory it only hoards when the keying service [klecks-key](https://github.com/shrippen/Klecks-Key) needs room for its OFX plug-in. |
@@ -57,8 +57,7 @@ installation with `resolve-linux-vst check`.
 
 Requirements: Linux on x86_64, DaVinci Resolve in `/opt/resolve` (otherwise set `RESOLVE_BIN`),
 `nm` (binutils) and `awk`. Optional: [yabridge](https://github.com/robbert-vdh/yabridge) for
-Windows plug-ins, [Carla](https://kx.studio/Applications:Carla) for LV2 and CLAP,
-[FDK-AAC encoder plug-in](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) for AAC renders.
+Windows plug-ins, [Carla](https://kx.studio/Applications:Carla) for LV2 and CLAP.
 
 Options: `install.sh --version 2.0.1`, `--prefix DIR`, `--uninstall`.
 
@@ -93,9 +92,8 @@ Waves through yabridge, local only).
 Always start Resolve through `resolve-linux-vst` (or the menu entry). Started without it, Resolve's
 scanner finds nothing and marks every plug-in as failed; run `resolve-linux-vst rescan` afterwards.
 
-AAC import and N-RAW need no setup: import the clips as usual. To render AAC, install the
-[FDK-AAC encoder plug-in](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin)
-and pick AAC as audio codec in the Deliver page.
+AAC and N-RAW need no setup: import the clips as usual, and pick **AAC** as audio codec in the
+Deliver page to render it.
 
 ## Plug-ins
 
@@ -201,13 +199,20 @@ Not covered: Vorbis and TrueHD in MKV, and bare sound files (`.aac`, `.ac3`, `.d
 
 ### AAC render
 
-Resolve cannot encode AAC on Linux. The
-[FDK-AAC encoder plug-in](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin)
-(Resolve Studio) adds it; install it separately, resolve-linux-vst does not bring an encoder.
-Resolve then writes the AAC track without its AudioSpecificConfig: `ffprobe` shows `profile=-1`,
-VLC and mpv play the file, Firefox and other browsers play it silently. resolve-linux-vst adds the
-missing AAC-LC description before Resolve writes the file. Files rendered before cannot be
-repaired with `ffmpeg -c copy`; render them again.
+Resolve cannot encode AAC on Linux, but Resolve Studio accepts encoder plug-ins. resolve-linux-vst
+brings one, without a file in `/opt`: in the Deliver page choose MP4 or QuickTime, then **AAC** under
+Audio → Codec. It writes AAC-LC, mono, stereo or 5.1, at 44.1, 48 or 96 kHz; **Bit Rate** goes from 64 to
+512 kb/s (256 unless you change it). The sound starts exactly with the picture.
+
+Resolve's scripting cannot choose a plug-in's codec. Choose it once in the Deliver page; scripts
+that add and start render jobs then use it.
+
+A separate plug-in such as
+[FDK-AAC](https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin) keeps working
+beside it. Resolve writes the AAC track of any of them without its AudioSpecificConfig: `ffprobe`
+shows `profile=-1`, and browsers play the file silently. resolve-linux-vst adds the missing AAC-LC
+description before Resolve writes the file. Files rendered before cannot be repaired with
+`ffmpeg -c copy`; render them again.
 
 ### Nikon N-RAW
 
@@ -249,7 +254,7 @@ memory back only when it asks for more. NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` 
 | `RESOLVE_LINUX_VST_WINE_RESTORE` | File with the Wine DPI to restore (default `~/.local/state/resolve-linux-vst/wine-dpi-restore`); the launcher passes it to Resolve, without it the library leaves the Wine DPI alone |
 | `RESOLVE_LINUX_VST_WINE_DPI` | Wine DPI for yabridge prefixes: `auto` (96 × factor), a number, `prefix` (its own DPI), `0` = leave alone |
 | `RESOLVE_LINUX_VST_FIX_FRAME=0` | Do not resize yabridge's embedding window |
-| `RESOLVE_LINUX_VST_AAC` | `0` = no AAC decoder and no further sound formats, or the path of another `libavcodec.so.60` (FFmpeg 6.x) |
+| `RESOLVE_LINUX_VST_AAC` | `0` = no AAC import and render and no further sound formats, or the path of another `libavcodec.so.60` (FFmpeg 6.x) |
 | `RESOLVE_LINUX_VST_NEV=0` | Do not show `.nev` as `.R3D` |
 | `RESOLVE_LINUX_VST_DRAG=0` | Do not correct dragging between screens |
 | `RESOLVE_LINUX_VST_NRAW_DECODE=0` | Let the RED decoder decode N-RAW frames instead of resolve-linux-vst's own decoder; `probe` only measures |

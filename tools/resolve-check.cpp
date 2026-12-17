@@ -19,6 +19,8 @@
 
 namespace {
 
+constexpr const char *kGlibcBase = "GLIBC_2.2.5"; // erste glibc für x86_64
+
 int failures = 0;
 
 void report(bool ok, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -185,6 +187,11 @@ int main(int argc, char **argv)
         {"/libs/libavformat.so.60", "avcodec_find_decoder", kAvcodecVersion, "AAC import"},
         {"/libs/libavformat.so.60", "av_parser_init", kAvcodecVersion, "AAC import"},
         {"/bin/resolve", "avformat_write_header", kAvformatVersion, "AAC render"},
+        // Das eingebaute Export-Plugin (aac_export.cpp).
+        {"/bin/resolve", "opendir", kGlibcBase, "AAC encoder"},
+        {"/bin/resolve", "readdir", kGlibcBase, "AAC encoder"},
+        {"/bin/resolve", "__xstat", kGlibcBase, "AAC encoder"},
+        {"/bin/resolve", "dlopen", kGlibcBase, "AAC encoder"},
         // GPU-Speicher (vram_reserve.cpp, dieselben wie in src/vram.map).
         {"/bin/resolve", "cudaMalloc", kCudaRuntime, "room on the graphics card"},
         {"/bin/resolve", "cudaMallocArray", kCudaRuntime, "room on the graphics card"},

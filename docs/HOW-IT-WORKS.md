@@ -17,6 +17,7 @@ resolve / VstScanner ──► libresolve-linux-vst.so
                            ├─ category tables, LC_NUMERIC     scanner fixes (scanner.cpp)
                            ├─ avcodec_find_decoder, …         AAC decoder (aac.cpp)
                            ├─ avformat_write_header           AAC render fix (aac_render.cpp)
+                           ├─ opendir, readdir, dlopen, …     AAC encoder plug-in (aac_export.cpp)
                            ├─ in-memory hooks in resolve      AAC in MP4/MOV (aac_mov.cpp, sites.cpp)
                            ├─ QBasicDrag::eventFilter         dragging between screens (drag.cpp)
                            ├─ open, stat, readdir, …          N-RAW as R3D (nev.cpp)
@@ -230,6 +231,31 @@ Vorbis and TrueHD change the packet length and stay silent.
 
 ## AAC render
 
+Resolve Studio takes encoders from `/opt/resolve/IOPlugins`, one bundle (`X.dvcp.bundle`) each.
+resolve-linux-vst is such a plug-in itself, without a file there. `src/aac_export.cpp` replaces four
+entries in the jump table of the main program (`replaceImport` in `src/patch.cpp`; the calls of its
+libraries stay as they are):
+
+| Call | What Resolve gets |
+|---|---|
+| `opendir`, `readdir` | one more entry in `IOPlugins`, also when the folder does not exist |
+| `__xstat` | that entry is a folder |
+| `dlopen` | for the file in that bundle, this library; Resolve then calls `pluginInit` |
+
+`src/dvcp.h` holds the numbers of the plug-in interface. Found by measuring:
+
+- Resolve hands over 16- or 24-bit integers, one buffer per video frame.
+- At the end it calls twice without a buffer and wants success both times. The SDK's video example
+  answers "more data needed"; with that the render fails and its last 0.4 s of sound are missing.
+- The encoder starts with 1024 samples of lead-in. Their packet carries a negative time, so the
+  muxer writes an edit list and the sound starts exactly with the picture. The last packet's
+  duration ends with the last sample.
+
+The encoder is FFmpeg's (`src/aac_encoder.cpp`), from the same second `libavcodec` as the decoder.
+A 15-minute render shows no drift, 5.1 keeps its channel order.
+
+### The missing description
+
 With an AAC encoder plug-in Resolve writes MP4, MOV and MKV through its `libavformat`, but gives
 the AAC stream no `extradata`, although the plug-in supplies the AudioSpecificConfig as its magic
 cookie. FFmpeg's mov muxer then writes an `esds` without DecoderSpecificInfo:
@@ -408,5 +434,6 @@ some plug-ins fail on missing X atoms (MiniMeters aborts).
 - HiDPI: MPC Beats fills its window without border (3200×1920 at factor 3.75); Carla unchanged.
 - VST3: native (ToneBoosters, MiniMeters) and yabridge plug-ins (iZotope, Waves 14.12 and later):
   scan, audio, parameters, state, editor in the right size.
-- AAC: import of MP4/MOV/M4A from phones, cameras and Nikon proxies; renders with the FDK-AAC
-  encoder play in Firefox.
+- AAC: import of MP4/MOV/M4A from phones, cameras and Nikon proxies; renders with the
+  built-in encoder and with FDK-AAC play in
+  Firefox, those of the built-in encoder also in Chromium.

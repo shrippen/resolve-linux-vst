@@ -10,10 +10,10 @@ text is in `share/doc/resolve-linux-vst/LICENSE.vst3_pluginterfaces`.
 Source: <https://github.com/steinbergmedia/vst3_pluginterfaces>. VST is a registered
 trademark of Steinberg Media Technologies GmbH.
 
-## FFmpeg 6.0 (AAC and Opus decoders only)
+## FFmpeg 6.0 (AAC and Opus only)
 
 Release archives contain `lib/resolve-linux-vst/ffmpeg-aac/libavcodec.so.60`, a build of FFmpeg's
-libavcodec 6.0 with nothing but the AAC and Opus decoders and the AAC and AC-3 parsers;
+libavcodec 6.0 with nothing but the AAC and Opus decoders, the AAC encoder and the AAC and AC-3 parsers;
 libswresample 6.0, which Opus needs, is linked into it. FFmpeg is licensed under the
 GNU Lesser General Public License, version 2.1 or later (LGPL-2.1-or-later); this build uses no
 GPL or non-free parts. The library is loaded at run time and can be replaced by your own build
