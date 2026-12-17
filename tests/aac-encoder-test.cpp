@@ -2,6 +2,7 @@
 // Resolves libavutil: Vorlauf, lückenlose Pakete, Gesamtdauer, AudioSpecificConfig
 // (make aac-encoder-test).
 #include "../src/aac_encoder.h"
+#include "../src/log.h"
 #include "expect.h"
 
 #include <cmath>
@@ -45,6 +46,7 @@ void testLength(int rate, int channels, int frames, int step)
 
 int main()
 {
+    openLog();
     expect(AacEncoder::available(), "Bibliothek mit Encoder");
     testLength(48000, 2, 48000, 2000);
     testLength(44100, 1, 1, 1);
