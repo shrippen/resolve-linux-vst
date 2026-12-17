@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 lib=$PWD/build/libresolve-linux-vst-vram.so
 work=$(mktemp -d -p build)
-trap 'rm -rf "$work"' EXIT
+service=
+trap '[ -z "$service" ] || kill "$service" || true; rm -rf "$work"' EXIT
 fail=0
 
 cxx=${CXX:-g++}
@@ -50,9 +51,28 @@ expect "Resolve macht keinen Platz: auch dieser Fehler geht weiter" 20 "$work/re
 runtime=
 expect "ohne XDG_RUNTIME_DIR ebenso" 00 "$work/resolve" encode 5
 runtime=$work/run
+export FAKE_PARKED=$work/parked
+python3 tests/fake-key-service.py "$work/run/klecks-key/key.sock" "$FAKE_PARKED" &
+service=$!
+until [ -S "$work/run/klecks-key/key.sock" ]; do sleep 0.05; done
+expect "Encoder bei voller Karte: klecks-key verlässt sie" 00 "$work/resolve" encode 0
+rm -f "$FAKE_PARKED"
+expect "Resolves zweiter Versuch: auch dann verlässt klecks-key die Karte" 20 "$work/resolve" last 0
+rm -f "$FAKE_PARKED"
+expect "zwei Threads zugleich: Beide bekommen den Platz" 0 "$work/resolve" both 0
+rm -f "$FAKE_PARKED"
+kill "$service"
+service=
+unset FAKE_PARKED
 export FAKE_FREE=5000
 expect "Encoder bei freier Karte" 00 "$work/resolve" encode 5
-unset FAKE_FREE
+export FAKE_TOTAL=24000
+expect "Encoder, während fertige Bilder die Karte füllen und Resolve nichts anfordert" 0 "$work/resolve" stall 1000
+expect "ein zweiter Render gleich danach" 0 "$work/resolve" twice 1000
+expect "Resolves zweiter Versuch geht dem Polster vor" 20 "$work/resolve" last 1000
+export FAKE_FREE=1000
+expect "fehlt am Polster etwas, gibt Resolve dafür Vorrat frei" 020 "$work/resolve" again 0 1000 0
+unset FAKE_FREE FAKE_TOTAL
 lock=(flock "$reserve")
 expect "nach einer Absage bekommt der Aufrufer den Speicher" 20 "$work/resolve" again 0 0
 expect "auch wenn er sich Zeit lässt" 2020 "$work/resolve" again 0 300 300 300

@@ -7,6 +7,11 @@
 //           bei `again` und nach einer Absage Vorrat freigibt (0: kein zweiter Thread); schreibt das Ergebnis des Encoders
 //           und das eines Aufrufs danach, bei wieder voller Karte
 //   pitch   wie encode, holt stattdessen 200 MiB beim Treiber (cuMemAllocPitch)
+//   stall   belegt die Karte nach einer Anforderung und <Pause> ms ganz, dann braucht der Encoder für 8K seinen
+//           Platz und 18 Bildpuffer, während niemand etwas anfordert; schreibt 0 oder den ersten Fehler
+//   twice   zweimal stall: Dazwischen ist kurz Speicher frei, den Resolve gleich wieder belegt
+//   last    wie stall, danach ruft Resolve zweimal wie bei `again`; schreibt beide Ergebnisse
+//   both    wie last, aber zwei Threads zugleich und ohne Polster; schreibt, wie viele beim zweiten Versuch nichts bekamen
 //   <Datei> lädt diese Bibliothek erst zur Laufzeit und lässt sie holen, wie ein Plugin
 #include <atomic>
 #include <cstdint>
@@ -20,6 +25,7 @@
 extern "C" int cudaMalloc(void **out, size_t size) __attribute__((weak));
 extern "C" void cudaFakeRelease(size_t size) __attribute__((weak));
 extern "C" void cudaFakeFill() __attribute__((weak));
+extern "C" void cudaFakeTakeAll() __attribute__((weak));
 extern "C" int askAgain(void **out, size_t size);
 
 // Dieselben Befehle nach dem Aufruf wie in Resolve 21.2.2; was danach kommt, ist hier egal.
@@ -65,26 +71,87 @@ int initializeEncoder()
         uint8_t ids[32];
         uint32_t width, height;
     } params{1, {}, 7680, 4320};
-    constexpr int kInitialize = 11;
+    constexpr int kInitialize = 11, kOpen = 29;
 
     void *const library = dlopen("libcudart.so.12", RTLD_NOW);
     const auto create = reinterpret_cast<int (*)(void *)>(dlsym(library, "NvEncodeAPICreateInstance"));
     if (!create || create(&list) != 0) {
         return -1;
     }
+
+    void *session = nullptr;
+    const int error = reinterpret_cast<int (*)(void *, void **)>(list.functions[kOpen])(&params, &session);
+    if (error != 0) {
+        return error;
+    }
     return reinterpret_cast<int (*)(void *, void *)>(list.functions[kInitialize])(nullptr, &params);
 }
 
 constexpr size_t kPicture = size_t(200) << 20;
 
-int allocatePitch()
+int allocatePitch(size_t size)
 {
     void *const library = dlopen("libcudart.so.12", RTLD_NOW);
     const auto allocate = reinterpret_cast<int (*)(unsigned long long *, size_t *, size_t, size_t, unsigned)>(
         dlsym(library, "cuMemAllocPitch_v2"));
     unsigned long long out = 0;
     size_t pitch = 0;
-    return allocate(&out, &pitch, kPicture / 1000, 1000, 4);
+    return allocate(&out, &pitch, size / 1000, 1000, 4);
+}
+
+int allocatePicture()
+{
+    return allocatePitch(kPicture);
+}
+
+// So war es bei einem Render: Die fertigen Bilder füllen die Karte und warten auf den Encoder.
+void fillCard(int pause)
+{
+    again(1);
+    usleep(useconds_t(pause) * 1000);
+    cudaFakeTakeAll();
+}
+
+int startRender()
+{
+    constexpr int kBuffers = 18; // gemessen, in jeder Bildgröße
+    constexpr size_t kBuffer8k = 7680 * 4320 * 3 / 2;
+    int error = initializeEncoder();
+    for (int i = 0; i < kBuffers && error == 0; ++i) {
+        error = allocatePitch(kBuffer8k);
+    }
+    return error;
+}
+
+int stall(int pause)
+{
+    fillCard(pause);
+    return startRender();
+}
+
+int twice(int pause)
+{
+    const int first = stall(pause);
+    sleep(2); // der Render läuft
+    cudaFakeRelease(size_t(3000) << 20);
+    usleep(100000); // gemessen: Dann hat Resolve den Platz wieder
+    cudaFakeTakeAll();
+    return first * 100 + startRender();
+}
+
+// Zwei Threads, denen zugleich der Speicher fehlt.
+int both(int pause)
+{
+    fillCard(pause);
+    std::atomic<int> failed{0};
+    const auto ask = [&] {
+        again(100 << 20);
+        failed += again(100 << 20) != 0;
+    };
+    std::thread other(ask);
+    ask();
+    other.join();
+    return failed;
 }
 
 // Ruft `work`, während ein zweiter Thread Bilder rechnet.
@@ -109,7 +176,7 @@ int besideFrames(int (*work)(), int pause)
 int (*besideJob(const char *where))()
 {
     return strcmp(where, "encode") == 0 ? initializeEncoder
-           : strcmp(where, "pitch") == 0 ? allocatePitch
+           : strcmp(where, "pitch") == 0 ? allocatePicture
                                           : nullptr;
 }
 
@@ -131,6 +198,28 @@ Allocate allocator(const char *where)
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && strcmp(argv[1], "stall") == 0) {
+        printf("%d\n", stall(atoi(argv[2])));
+        return 0;
+    }
+
+    if (argc == 3 && strcmp(argv[1], "twice") == 0) {
+        printf("%d\n", twice(atoi(argv[2])));
+        return 0;
+    }
+
+    if (argc == 3 && strcmp(argv[1], "both") == 0) {
+        printf("%d\n", both(atoi(argv[2])));
+        return 0;
+    }
+
+    if (argc == 3 && strcmp(argv[1], "last") == 0) {
+        fillCard(atoi(argv[2]));
+        const int first = again(100 << 20);
+        printf("%d%d\n", first, again(100 << 20));
+        return 0;
+    }
+
     if (argc == 3 && besideJob(argv[1])) {
         printf("%d", besideFrames(besideJob(argv[1]), atoi(argv[2])));
         cudaFakeFill();

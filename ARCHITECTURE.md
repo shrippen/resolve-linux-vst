@@ -34,7 +34,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/nraw_decode.*`, `src/nraw_entropy.cpp`, `src/nraw_color.cpp`, `src/nraw_frame.h`, `src/nraw_pool.*` | The N-RAW decoder: one TicoRAW frame into the Bayer frame fastticolib would produce, bit for bit, on its own thread pool; knows neither Resolve nor RED, so `tests/` can run it. |
 | `src/nraw_gpu.*` | N-RAW decoder, its GPU part: loads the CUDA library next to the main library and hands it a whole frame (codestream plus the packet positions and truncation levels the decoder read ahead); if the library, the card or the frame is missing, busy or refused, the CPU decodes the whole frame. `nraw_gpu.h` is the only interface to the CUDA library. |
 | `src/nraw_cuda.cpp`, `src/nraw_cuda.cu`, `src/nraw_cuda_entropy.cuh` | `libresolve-linux-vst-nraw-cuda.so`: the decoder's GPU path (`nraw_cuda_entropy.cuh` unpacks the packets, `nraw_cuda.cu` does the wavelet, colour transform and tone curve), CUDA driver API through `dlopen`, own context; built only where `nvcc` exists. |
-| `src/vram_reserve.cpp`, `src/vram_encoder.*`, `src/vram_rule.h`, `src/vram.map` | `libresolve-linux-vst-vram.so`: makes Resolve give back hoarded GPU memory when klecks-key needs room, or Resolve's own render encoder (`vram_encoder.*` notices when it is set up); the rule is pure, in `vram_rule.h`, so `tests/` can run it; `vram.map` lists the functions it replaces. |
+| `src/vram_reserve.cpp`, `src/vram_encoder.*`, `src/vram_ballast.*`, `src/key_service.*`, `src/vram_rule.h`, `src/vram.map` | `libresolve-linux-vst-vram.so`: makes Resolve give back hoarded GPU memory when klecks-key needs room, and keeps a ballast on the card for Resolve's own render encoder (`vram_ballast.*` holds it, `vram_encoder.*` notices when the encoder needs it, `key_service.*` asks klecks-key to leave the card); the rule is pure, in `vram_rule.h`, so `tests/` can run it; `vram.map` lists the functions it replaces. |
 | `src/x11.cpp` | Drops window sizes of 0 that would make a plug-in abort Resolve. |
 | `src/drag.cpp`, `src/drag_pos.h` | Dragging between Resolve's windows on two scaled screens: corrects the mouse position Qt 5.15.2 computes (the arithmetic is pure, in `drag_pos.h`, so `tests/` can run it); a feature of its own. |
 | `src/utf8.h` | One character as UTF-8, pure, so `tests/` can run it; used by the loader and the VST3 adapter. |
@@ -97,7 +97,8 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
   the question which program the library runs in, writing a jump into Resolve's code.
 - The VRAM reserve is a second preloaded library (its functions need a symbol version the main
   export list cannot carry). It knows no other feature and uses only `log`, `process`,
-  `sites.cpp` and `patch.cpp`. klecks-key and it agree on one file, described in klecks-key's `PROTOCOL.md`.
+  `sites.cpp` and `patch.cpp`. klecks-key and it agree on one file and one question on
+  klecks-key's socket (`park`), both described in klecks-key's `PROTOCOL.md`.
 - Only `sites.cpp` holds byte patterns. A feature asks it for its places and never
   searches or uses a fixed address itself. A pattern that no longer matches switches off
   its own feature only and logs why.
