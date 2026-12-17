@@ -28,7 +28,7 @@ echo "1 4000 FFFF:FF:1F.0" >"$reserve"
 expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchen…
     local what=$1 want=$2 got
     shift 2
-    got=$(XDG_RUNTIME_DIR=$work/run RESOLVE_LINUX_VST_LOG=$work/log LD_PRELOAD=$lib \
+    got=$(env ${runtime:+XDG_RUNTIME_DIR="$runtime"} RESOLVE_LINUX_VST_LOG=$work/log LD_PRELOAD=$lib \
         timeout 10 "${lock[@]}" "$@" || echo "Ende mit $?")
     if [[ $got == "$want" ]]; then
         echo "vram-hook-test: $what: ok"
@@ -38,16 +38,20 @@ expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchen�
     fail=1
 }
 
+unset XDG_RUNTIME_DIR
+runtime=$work/run
 lock=(env)
 expect "Reserve ohne Sperre gilt nicht" 000 "$work/resolve" again 0 300 300
 export FAKE_FREE=100
-expect "Encoder bei voller Karte: Resolve macht vorher Platz" 0 "$work/resolve" encode 5
-expect "Resolve macht keinen: der Fehler geht weiter, ohne zu hängen" 10 "$work/resolve" encode 0
-expect "Bildpuffer des Encoders bei voller Karte" 0 "$work/resolve" pitch 5
-expect "auch ohne Zeilenabstand" 0 "$work/resolve" linear 5
-expect "Resolve macht keinen Platz: auch dieser Fehler geht weiter" 2 "$work/resolve" pitch 0
+expect "Encoder bei voller Karte: Resolve macht vorher Platz, danach gilt nichts mehr" 00 "$work/resolve" encode 5
+expect "Resolve macht keinen: der Fehler geht weiter, ohne zu hängen" 100 "$work/resolve" encode 0
+expect "Bildpuffer des Encoders bei voller Karte" 00 "$work/resolve" pitch 5
+expect "Resolve macht keinen Platz: auch dieser Fehler geht weiter" 20 "$work/resolve" pitch 0
+runtime=
+expect "ohne XDG_RUNTIME_DIR ebenso" 00 "$work/resolve" encode 5
+runtime=$work/run
 export FAKE_FREE=5000
-expect "Encoder bei freier Karte" 0 "$work/resolve" encode 5
+expect "Encoder bei freier Karte" 00 "$work/resolve" encode 5
 unset FAKE_FREE
 lock=(flock "$reserve")
 expect "nach einer Absage bekommt der Aufrufer den Speicher" 20 "$work/resolve" again 0 0

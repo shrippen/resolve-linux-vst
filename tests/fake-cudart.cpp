@@ -1,6 +1,6 @@
 // Nachgebaute libcudart.so.12 für tests/vram-hook-test.sh: FAKE_FREE MiB (sonst 1000)
 // sind frei, jede Anforderung gelingt. Dazu ein nachgebauter Encoder wie in libnvidia-encode
-// und zwei Funktionen wie in libcuda. Gebaut mit tests/fake-cudart.map, damit die Namen Resolves Version tragen.
+// und eine Funktion wie in libcuda. Gebaut mit tests/fake-cudart.map, damit die Namen Resolves Version tragen.
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +24,11 @@ std::atomic<size_t> gFree{startFree()};
 EXPORT void cudaFakeRelease(size_t size)
 {
     gFree += size;
+}
+
+EXPORT void cudaFakeFill()
+{
+    gFree = startFree();
 }
 
 EXPORT int cudaMalloc(void **out, size_t)
@@ -91,11 +96,6 @@ int initializeEncoder(void *, void *)
 EXPORT int cuMemAllocPitch_v2(unsigned long long *, size_t *, size_t width, size_t height, unsigned)
 {
     return gFree < width * height ? 2 : 0;
-}
-
-EXPORT int cuMemAlloc_v2(unsigned long long *, size_t size)
-{
-    return gFree < size ? 2 : 0;
 }
 
 EXPORT int NvEncodeAPICreateInstance(void *list)

@@ -5,7 +5,8 @@
 //   once    ruft wie Resolves Speicher für den RED-Decoder: Der Fehler geht gleich weiter
 //   encode  richtet einen Encoder für 8K ein, während ein zweiter Thread alle <Pause> ms so ruft wie
 //           bei `again` und nach einer Absage Vorrat freigibt (0: kein zweiter Thread); schreibt das Ergebnis des Encoders
-//   pitch, linear  wie encode, holt stattdessen 200 MiB beim Treiber (cuMemAllocPitch, cuMemAlloc)
+//           und das eines Aufrufs danach, bei wieder voller Karte
+//   pitch   wie encode, holt stattdessen 200 MiB beim Treiber (cuMemAllocPitch)
 //   <Datei> lädt diese Bibliothek erst zur Laufzeit und lässt sie holen, wie ein Plugin
 #include <atomic>
 #include <cstdint>
@@ -18,6 +19,7 @@
 
 extern "C" int cudaMalloc(void **out, size_t size) __attribute__((weak));
 extern "C" void cudaFakeRelease(size_t size) __attribute__((weak));
+extern "C" void cudaFakeFill() __attribute__((weak));
 extern "C" int askAgain(void **out, size_t size);
 
 // Dieselben Befehle nach dem Aufruf wie in Resolve 21.2.2; was danach kommt, ist hier egal.
@@ -85,14 +87,6 @@ int allocatePitch()
     return allocate(&out, &pitch, kPicture / 1000, 1000, 4);
 }
 
-int allocateLinear()
-{
-    void *const library = dlopen("libcudart.so.12", RTLD_NOW);
-    const auto allocate = reinterpret_cast<int (*)(unsigned long long *, size_t)>(dlsym(library, "cuMemAlloc_v2"));
-    unsigned long long out = 0;
-    return allocate(&out, kPicture);
-}
-
 // Ruft `work`, während ein zweiter Thread Bilder rechnet.
 int besideFrames(int (*work)(), int pause)
 {
@@ -116,7 +110,6 @@ int (*besideJob(const char *where))()
 {
     return strcmp(where, "encode") == 0 ? initializeEncoder
            : strcmp(where, "pitch") == 0 ? allocatePitch
-           : strcmp(where, "linear") == 0 ? allocateLinear
                                           : nullptr;
 }
 
@@ -139,7 +132,10 @@ Allocate allocator(const char *where)
 int main(int argc, char **argv)
 {
     if (argc == 3 && besideJob(argv[1])) {
-        printf("%d\n", besideFrames(besideJob(argv[1]), atoi(argv[2])));
+        printf("%d", besideFrames(besideJob(argv[1]), atoi(argv[2])));
+        cudaFakeFill();
+        usleep(100000); // länger als die Pause zwischen zwei Absagen
+        printf("%d\n", again(100 << 20));
         return 0;
     }
 

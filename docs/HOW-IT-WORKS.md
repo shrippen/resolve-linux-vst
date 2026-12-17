@@ -353,10 +353,10 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
   for the same thread. What Resolve still asks for then, it needs and gets.
 - **Resolve's own encoder** (`src/vram_encoder.cpp`) needs memory beside Resolve's memory class, and on a
   full card Resolve gives the render job up instead of emptying its store. The library hands Resolve its own
-  version of three functions, through `dlsym`. Before `nvEncInitializeEncoder` it refuses the memory class
+  version of two functions, through `dlsym`. Before `nvEncInitializeEncoder` it refuses the memory class
   as above until there is room, 128 MiB plus 32 bytes per pixel, twice what was measured; trying again
-  afterwards is no use, because a failed call breaks the session. `cuMemAllocPitch` and `cuMemAlloc`, for the
-  encoder's pictures, get room and a second try when they fail. Each waits 3 seconds at most, and
+  afterwards is no use, because a failed call breaks the session. `cuMemAllocPitch`, for the encoder's
+  pictures, gets room and a second try when it fails. Each waits 3 seconds at most, and
   not at all when there is room already.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
@@ -379,6 +379,7 @@ asks for something else, so it has taken another path: that is why there is only
 | `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
 | Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale and automatic Wine DPI then use the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
 | `cudaMalloc`, `cudaMallocArray`, `cudaMalloc3DArray` | dynamic symbols, version `libcudart.so.12`, and the instructions after their calls in `resolve` (`findVramSites`) | Resolve ships another CUDA major version (the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht`) or the compiler generates that code differently (`VRAM: Aufruf in Resolve nicht gefunden`); then nothing is refused and the card stays full |
+| `dlsym` in `resolve`, and through it `NvEncodeAPICreateInstance` and `cuMemAllocPitch_v2` (room for the encoder) | dynamic symbol (PLT); position of `nvEncInitializeEncoder` in NVIDIA's list | Resolve links NVIDIA's libraries directly (the log then says `VRAM: Resolve bindet dlsym nicht ein`) or asks for other names; renders on a full card then stop as before |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |
 
 `resolve-linux-vst check` (`build/resolve-check`) checks all of them without starting Resolve. At start

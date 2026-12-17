@@ -1,9 +1,9 @@
-// Resolve holt die Funktionen für den Encoder zur Laufzeit mit dlsym. Diese Datei gibt auf drei
+// Resolve holt die Funktionen für den Encoder zur Laufzeit mit dlsym. Diese Datei gibt auf zwei
 // Namen eigene Funktionen heraus; NVIDIAs Bibliotheken bleiben unverändert:
 //
 //   NvEncodeAPICreateInstance ──► Liste ──► nvEncInitializeEncoder   vorher Platz machen: Nach
 //                                           einem Fehlschlag ist die Sitzung unbrauchbar
-//   cuMemAllocPitch, cuMemAlloc (Bildpuffer)   bei "Speicher voll" Platz machen, noch einmal rufen
+//   cuMemAllocPitch (Bildpuffer)   bei "Speicher voll" Platz machen, noch einmal rufen
 #include "vram_encoder.h"
 
 #include "patch.h"
@@ -41,7 +41,6 @@ void (*gDone)(size_t);
 std::atomic<int (*)(FunctionList *)> gCreate{nullptr};
 std::atomic<int (*)(void *, void *)> gInitialize{nullptr};
 std::atomic<int (*)(DevicePointer *, size_t *, size_t, size_t, unsigned)> gAllocPitch{nullptr};
-std::atomic<int (*)(DevicePointer *, size_t)> gAlloc{nullptr};
 
 template <class Call>
 auto withRoom(size_t bytes, Call call)
@@ -81,13 +80,6 @@ int allocPitch(DevicePointer *out, size_t *pitch, size_t width, size_t height, u
     return result == kCudaOutOfMemory ? withRoom(bufferRoom(width * height), call) : result;
 }
 
-int alloc(DevicePointer *out, size_t size)
-{
-    const auto call = [&] { return gAlloc.load()(out, size); };
-    const int result = call();
-    return result == kCudaOutOfMemory ? withRoom(bufferRoom(size), call) : result;
-}
-
 // Merkt sich NVIDIAs Funktion und gibt die eigene heraus.
 template <class Function>
 void *replaced(std::atomic<Function> &original, void *found, Function own)
@@ -107,9 +99,6 @@ void *findSymbol(void *library, const char *name)
     }
     if (strcmp(name, "cuMemAllocPitch_v2") == 0) {
         return replaced(gAllocPitch, found, &allocPitch);
-    }
-    if (strcmp(name, "cuMemAlloc_v2") == 0) {
-        return replaced(gAlloc, found, &alloc);
     }
     return found;
 }

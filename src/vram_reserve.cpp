@@ -95,12 +95,12 @@ double now()
     return double(time.tv_sec) + double(time.tv_nsec) / 1e9;
 }
 
-// Leer: abgeschaltet oder kein Ort dafür.
+// Leer: kein Ort dafür.
 const std::string &reservePath()
 {
     static const std::string path = [] {
         const char *dir = getenv("XDG_RUNTIME_DIR");
-        if (!dir || !*dir || switchedOff(kSwitch) || !isResolveMain()) {
+        if (!dir || !*dir) {
             return std::string();
         }
         return std::string(dir) + "/klecks-key/reserve";
@@ -288,7 +288,7 @@ size_t volume(const CudaExtent &extent)
 
 __attribute__((constructor)) void start()
 {
-    if (reservePath().empty()) {
+    if (switchedOff(kSwitch) || !isResolveMain()) {
         return;
     }
 
