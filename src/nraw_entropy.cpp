@@ -213,19 +213,21 @@ void dataBand(Bits &dat, Bits &sgn, const uint8_t *g, size_t groups, int t, int3
     }
 }
 
-// Kopf eines Pakets: Längen seiner drei Teile in Byte.
+// Kopf eines Pakets: Länge bis zum ersten Teil (mit Signifikanz-Bits) und seiner drei Teile in Byte.
 struct PacketHead {
+    size_t fixed = 0;
     size_t data = 0;
     size_t counts = 0;
     size_t signs = 0;
 
-    size_t size() const { return PKT_FIXED + data + counts + signs; }
+    size_t size() const { return fixed + data + counts + signs; }
 };
 
 // Liest den Kopf; false, wenn das Paket nicht in avail Bytes passt.
-bool packetHead(const uint8_t *q, size_t avail, PacketHead &head)
+bool packetHead(const Layout &lay, const uint8_t *q, size_t avail, PacketHead &head)
 {
-    if (avail < PKT_FIXED) {
+    head.fixed = PKT_HDR + lay.sigBytes;
+    if (avail < head.fixed) {
         return false;
     }
 
@@ -241,14 +243,14 @@ NrawResult decodePacket(const Layout &lay, const uint8_t *q, size_t avail, const
                         Pred &next, int32_t *vals)
 {
     PacketHead head;
-    if (!packetHead(q, avail, head)) {
+    if (!packetHead(lay, q, avail, head)) {
         return NrawResult::Corrupt;
     }
 
-    Bits sig(q + PKT_HDR, SIG_BYTES);
-    Bits cnt(q + PKT_FIXED, head.counts);
-    Bits dat(q + PKT_FIXED + head.counts, head.data);
-    Bits sgn(q + PKT_FIXED + head.counts + head.data, head.signs);
+    Bits sig(q + PKT_HDR, lay.sigBytes);
+    Bits cnt(q + head.fixed, head.counts);
+    Bits dat(q + head.fixed + head.counts, head.data);
+    Bits sgn(q + head.fixed + head.counts + head.data, head.signs);
 
     next.g.assign(lay.totalGroups, 0);
     for (int b = 0; b < lay.bands; b++) {
@@ -337,10 +339,10 @@ void storePacket(const Frame &f, int k, size_t row, const int32_t *v, Scratch &s
 
 } // namespace
 
-NrawResult packetExtent(const uint8_t *q, size_t avail, size_t &used)
+NrawResult packetExtent(const Layout &lay, const uint8_t *q, size_t avail, size_t &used)
 {
     PacketHead head;
-    if (!packetHead(q, avail, head)) {
+    if (!packetHead(lay, q, avail, head)) {
         return NrawResult::Corrupt;
     }
     used = head.size();

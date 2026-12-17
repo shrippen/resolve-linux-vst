@@ -23,10 +23,8 @@ constexpr int PACKETS = NRAW_GPU_PACKETS;
 constexpr int GSTRIDE = NRAW_GPU_GROUP_STRIDE;
 constexpr int WGT = NRAW_GPU_WGT;
 constexpr int PKT_HDR = NRAW_GPU_PKT_HDR;
-constexpr int SIG_BYTES = NRAW_GPU_SIG_BYTES;
-constexpr int PKT_FIXED = PKT_HDR + SIG_BYTES;
 constexpr int SIG_RUN = NRAW_GPU_SIG_RUN;
-constexpr int MAX_RUNS = 72;      // Bits im Signifikanzteil
+constexpr int MAX_RUNS = 136;     // Bits im Signifikanzteil (8K: 134)
 constexpr int GROUP = NRAW_GPU_GROUP;
 constexpr int MAX_GCLI = NRAW_GPU_MAX_GCLI;
 constexpr int GCLI_CLAMP = MAX_GCLI + 1;
@@ -126,17 +124,18 @@ __device__ int blockScan(int v, int *warpSums, int *total)
 
 struct PacketAt {
     const uint8_t *base;
+    unsigned fixed; // Kopf und Signifikanz-Bits
     unsigned ld, lc, ls;
     bool ok;
 };
 
 // Paketkopf lesen und gegen das Ende des Pakets prüfen (kein Raw-Modus).
-__device__ PacketAt packetAt(const uint8_t *cs, const NrawGpuPrec &pr, int k)
+__device__ PacketAt packetAt(const uint8_t *cs, const NrawGpuPrec &pr, const NrawGpuLayout &lay, int k)
 {
-    PacketAt a{cs + pr.pkt[k], 0, 0, 0, false};
+    PacketAt a{cs + pr.pkt[k], PKT_HDR + lay.sigBytes[KIND_OF[k]], 0, 0, 0, false};
     unsigned start = pr.pkt[k];
     unsigned limit = k + 1 < PACKETS ? pr.pkt[k + 1] : pr.end;
-    if (limit < start + PKT_FIXED) {
+    if (limit < start + a.fixed) {
         return a;
     }
 
@@ -147,7 +146,7 @@ __device__ PacketAt packetAt(const uint8_t *cs, const NrawGpuPrec &pr, int k)
     unsigned ld = ((unsigned(h[0]) & 0x7f) << 13) | (unsigned(h[1]) << 5) | ((unsigned(h[2]) >> 3) & 0x1f);
     unsigned lc = ((unsigned(h[2]) & 7) << 17) | (unsigned(h[3]) << 9) | (unsigned(h[4]) << 1) | (unsigned(h[5]) >> 7);
     unsigned ls = ((unsigned(h[5]) & 0x7f) << 8) | h[6];
-    unsigned long long used = (unsigned long long)PKT_FIXED + ld + lc + ls;
+    unsigned long long used = (unsigned long long)a.fixed + ld + lc + ls;
     if (start + used > limit) {
         return a;
     }
@@ -173,7 +172,7 @@ __device__ void sigRuns(const uint8_t *cs, const NrawGpuPrec &pr, int k, const N
                         int *flag)
 {
     int kind = KIND_OF[k];
-    m.pa = packetAt(cs, pr, k);
+    m.pa = packetAt(cs, pr, lay, k);
     int runs = 0;
     int n = 0;
     const uint8_t *sig = m.pa.base + PKT_HDR;
@@ -198,7 +197,7 @@ __device__ void sigRuns(const uint8_t *cs, const NrawGpuPrec &pr, int k, const N
 // gibt die Zahl aller Nullbits zurück. Ränge ab codeCount sind Füllbits.
 __device__ int scatterZeros(CodeMem &m)
 {
-    const uint8_t *cnt = m.pa.base + PKT_FIXED;
+    const uint8_t *cnt = m.pa.base + m.pa.fixed;
     int words = int((m.pa.lc + 3) / 4);
     int carry = 0;
     for (int w0 = 0; w0 < words; w0 += BLOCK) {
@@ -414,7 +413,7 @@ struct PacketCtx {
 __device__ void readCoefs(const PacketCtx &c, const NrawGpuLayout &lay, int *vals, int *warpSums, int *total)
 {
     const PacketAt &pa = c.pa;
-    const uint8_t *dat = pa.base + PKT_FIXED + pa.lc;
+    const uint8_t *dat = pa.base + pa.fixed + pa.lc;
     const uint8_t *sgn = dat + pa.ld;
     Chunk ch = chunkOf(groupsOf(lay, c.kind));
 
@@ -496,7 +495,7 @@ extern "C" __global__ void coefs(const uint8_t *cs, const NrawGpuPrec *precs, co
     int *vals = sm;
 
     if (threadIdx.x == 0) {
-        ctx = PacketCtx{packetAt(cs, precs[p], k), gs + size_t(pk) * GSTRIDE, gtli + p * WGT + WGT_OF[k], kind, flag};
+        ctx = PacketCtx{packetAt(cs, precs[p], lay, k), gs + size_t(pk) * GSTRIDE, gtli + p * WGT + WGT_OF[k], kind, flag};
         if (!ctx.pa.ok) {
             atomicOr(flag, F_EXTENT);
         }
@@ -517,5 +516,5 @@ extern "C" __global__ void coefs(const uint8_t *cs, const NrawGpuPrec *precs, co
         return;
     }
     int *bufA = sm + valsInts;
-    liftRow(lay, kind, vals, bufA, bufA + compw, set + size_t(p) * compw);
+    liftRow(lay, kind, vals, bufA, bufA + NRAW_GPU_LIFT_INTS(compw), set + size_t(p) * compw);
 }

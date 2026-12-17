@@ -5,6 +5,9 @@
 
 namespace {
 
+constexpr size_t FOUR_K_BYTES = size_t(4140) * 2330 * 2;
+constexpr size_t EIGHT_K_BYTES = size_t(8268) * 4652 * 2;
+
 int gFailures = 0;
 
 void expect(bool ok, const char *what)
@@ -26,9 +29,18 @@ int main()
     expect(nrawToRed(false, 0, 0, 0), "dstBytes 0: RED");
     expect(nrawToRed(false, 0, 0, 7), "dstBytes ungerade: RED");
 
-    expect(nrawVerifyDue(1) && nrawVerifyDue(2) && nrawVerifyDue(3), "Aufrufe 1 bis 3 prüfen");
-    expect(!nrawVerifyDue(4) && !nrawVerifyDue(499), "Aufruf 4 und 499 nicht");
-    expect(nrawVerifyDue(500) && nrawVerifyDue(1000), "jeder 500. prüft");
-    expect(!nrawVerifyDue(501), "Aufruf 501 nicht");
+    NrawSizeCounts counts;
+    bool first = true;
+    for (int i = 1; i <= 3; ++i) {
+        first = first && nrawVerifyDue(counts.next(FOUR_K_BYTES));
+    }
+    expect(first, "Bilder 1 bis 3 prüfen");
+    expect(!nrawVerifyDue(counts.next(FOUR_K_BYTES)), "Bild 4 nicht");
+
+    expect(nrawVerifyDue(counts.next(EIGHT_K_BYTES)), "erstes Bild einer anderen Größe prüft");
+    expect(!nrawVerifyDue(counts.next(FOUR_K_BYTES)), "danach zählt die erste Größe weiter");
+
+    expect(!nrawVerifyDue(499) && nrawVerifyDue(500) && nrawVerifyDue(1000), "jedes 500. prüft");
+    expect(!nrawVerifyDue(501), "Bild 501 nicht");
     return gFailures == 0 ? 0 : 1;
 }

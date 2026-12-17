@@ -426,7 +426,7 @@ Counts countsOf(const NrawGpuLayout &lay)
 // Dynamischer Shared Memory von coefs: Koeffizienten plus zwei Puffer der Hebung.
 size_t coefShared(const NrawGpuStream &f)
 {
-    return (countsOf(f.layout).valsInts + 2 * size_t(f.compw)) * sizeof(int32_t);
+    return (countsOf(f.layout).valsInts + 2 * size_t(NRAW_GPU_LIFT_INTS(f.compw))) * sizeof(int32_t);
 }
 
 // Passt das Bild in die festen Grenzen der Kernel? Sonst macht die CPU es.
