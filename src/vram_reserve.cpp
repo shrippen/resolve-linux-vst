@@ -1,4 +1,5 @@
-// VRAM-Reserve: Resolve lässt einem anderen Programm Platz auf der Grafikkarte.
+// VRAM-Reserve: Resolve lässt einem anderen Programm und seinem eigenen Encoder Platz auf der
+// Grafikkarte.
 //
 // Resolve behält GPU-Speicher, den es einmal hatte, als Vorrat und füllt so die Karte. Ein
 // Programm, das für ein OFX-Plugin rechnet (z. B. der Keying-Dienst klecks-key), findet dann
@@ -10,12 +11,18 @@
 //                  ▲                │
 //                  └─ "Speicher voll": Resolve gibt Vorrat frei und fragt erneut
 //
+// Dasselbe braucht Resolve für sich: Ist die Karte voll, kann es beim Rendern den Encoder der Karte
+// nicht einrichten oder bekommt seine Bildpuffer nicht und bricht den Auftrag ab ("Cannot find
+// appropriate codec", "Failed to encode the video frame"), statt Vorrat freizugeben. Diese Stellen
+// meldet vram_encoder.cpp; encoderNeeds() macht dann Platz.
+//
 // Eigene Bibliothek, weil die Funktionen genau zu libcudart.so.12 gehören müssen (src/vram.map):
 // Eine andere Bibliothek in Resolve benutzt libcudart.so.11.0, deren Aufrufe bleiben unberührt.
-// Ohne Datei oder ohne Sperre geht jeder Aufruf unverändert durch.
+// Ohne Datei, ohne Sperre und ohne Encoder, dem Platz fehlt, geht jeder Aufruf unverändert durch.
 #include "log.h"
 #include "process.h"
 #include "sites.h"
+#include "vram_encoder.h"
 #include "vram_rule.h"
 
 #include <algorithm>
@@ -35,6 +42,8 @@
 namespace {
 
 constexpr const char *kSwitch = "RESOLVE_LINUX_VST_VRAM";
+constexpr double kEncoderPatience = 3;  // Sekunden, die ein Encoder auf Platz wartet
+constexpr useconds_t kEncoderStep = 10000;
 constexpr double kLogPause = 60; // Sekunden zwischen zwei Zeilen im Protokoll
 
 // Aus cuda_runtime_api.h (CUDA 12), ohne die Header zum Bauen zu brauchen.
@@ -188,6 +197,16 @@ bool fromPool(const void *caller)
     return std::find(std::begin(sites.after), std::end(sites.after), reinterpret_cast<uintptr_t>(caller)) != std::end(sites.after);
 }
 
+bool freeMemory(size_t *free)
+{
+    static const auto memory = original<CudaError (*)(size_t *, size_t *)>("cudaMemGetInfo");
+    size_t total = 0;
+    return memory && memory(free, &total) == kCudaSuccess;
+}
+
+// Was Encoder gerade brauchen.
+std::atomic<size_t> gEncoders{0};
+
 // Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
 // Thread immer eine Zusage: Nach rund 10 ms fragt Resolve erneut, und was es dann noch will,
 // braucht es wirklich. Nach einer zweiten Absage fragt es nicht mehr dasselbe (gemessen).
@@ -199,30 +218,56 @@ bool refused(size_t wanted, const void *caller)
         return false;
     }
 
-    Reserve reserve;
-    if (!readReserve(&reserve) || !fromPool(caller)) {
+    const size_t encoders = gEncoders;
+    Reserve reserve{};
+    const bool program = readReserve(&reserve);
+    if ((!program && encoders == 0) || !fromPool(caller)) {
         return false;
     }
 
-    static const auto memory = original<CudaError (*)(size_t *, size_t *)>("cudaMemGetInfo");
-    size_t free = 0, total = 0;
-    if (!memory || memory(&free, &total) != kCudaSuccess) {
-        return false;
-    }
-    if (free >= wanted + reserve.bytes || !onThisCard(reserve.card)) {
+    size_t free = 0;
+    if (!freeMemory(&free) || free >= wanted + encoders + reserve.bytes) {
         return false; // reicht, auch ohne zu fragen, was das Programm schon belegt
     }
+    const bool here = program && onThisCard(reserve.card);
 
     static std::mutex mutex;
     static RefusalRule rule;
     const std::lock_guard<std::mutex> lock(mutex);
-    const size_t needed = stillNeeded(reserve.bytes, usedBy(reserve.pid, reserve.card));
+    const size_t needed = encoders + (here ? stillNeeded(reserve.bytes, usedBy(reserve.pid, reserve.card)) : 0);
     if (!rule.refuse(free, wanted, needed, now())) {
         return false;
     }
     logRefusal(free, needed);
     secondTry = true;
     return true;
+}
+
+// Resolve soll so viel freigeben, dass der Encoder `room` findet. Gewartet wird nur bei voller
+// Karte, gemessen 0,1 bis 0,2 s.
+void encoderNeeds(size_t room)
+{
+    gEncoders += room;
+    size_t free = 0;
+    if (!freeMemory(&free) || free >= room) {
+        return;
+    }
+
+    const size_t before = free;
+    const double start = now();
+    while (free < room && now() - start < kEncoderPatience) {
+        usleep(kEncoderStep);
+        if (!freeMemory(&free)) {
+            break;
+        }
+    }
+    logMessage("VRAM: Platz für den Encoder: %zu MiB frei statt %zu, %zu gewünscht, nach %.2f s", free / kMiB, before / kMiB, room / kMiB,
+               now() - start);
+}
+
+void encoderDone(size_t room)
+{
+    gEncoders -= room;
 }
 
 size_t pixelBytes(const CudaFormat *format)
@@ -260,6 +305,9 @@ __attribute__((constructor)) void start()
         return;
     }
     pool() = found;
+    if (!watchEncoder(encoderNeeds, encoderDone)) {
+        logMessage("VRAM: Resolve bindet dlsym nicht ein, kein Platz für den Encoder");
+    }
 }
 
 } // namespace

@@ -15,10 +15,10 @@ cxx=${CXX:-g++}
 # Wie Resolve mit CUDA verbunden, mit einem veränderten Aufruf, und ohne CUDA: Dann lädt sie
 # erst ein Plugin.
 mkdir "$work/late" "$work/changed" "$work/pie"
-"$cxx" -pie -fPIE -fcf-protection=none -o "$work/pie/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -fcf-protection=none -DCHANGED -o "$work/changed/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -fcf-protection=none -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -fcf-protection=none -Wl,--unresolved-symbols=ignore-all -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl
+"$cxx" -pie -fPIE -fcf-protection=none -o "$work/pie/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl -pthread
+"$cxx" -no-pie -fcf-protection=none -DCHANGED -o "$work/changed/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl -pthread
+"$cxx" -no-pie -fcf-protection=none -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl -pthread
+"$cxx" -no-pie -fcf-protection=none -Wl,--unresolved-symbols=ignore-all -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl -pthread
 
 # Hält die Reserve wie klecks-key: gesperrt, solange der Befehl läuft.
 mkdir -p "$work/run/klecks-key"
@@ -40,6 +40,15 @@ expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchen�
 
 lock=(env)
 expect "Reserve ohne Sperre gilt nicht" 000 "$work/resolve" again 0 300 300
+export FAKE_FREE=100
+expect "Encoder bei voller Karte: Resolve macht vorher Platz" 0 "$work/resolve" encode 5
+expect "Resolve macht keinen: der Fehler geht weiter, ohne zu hängen" 10 "$work/resolve" encode 0
+expect "Bildpuffer des Encoders bei voller Karte" 0 "$work/resolve" pitch 5
+expect "auch ohne Zeilenabstand" 0 "$work/resolve" linear 5
+expect "Resolve macht keinen Platz: auch dieser Fehler geht weiter" 2 "$work/resolve" pitch 0
+export FAKE_FREE=5000
+expect "Encoder bei freier Karte" 0 "$work/resolve" encode 5
+unset FAKE_FREE
 lock=(flock "$reserve")
 expect "nach einer Absage bekommt der Aufrufer den Speicher" 20 "$work/resolve" again 0 0
 expect "auch wenn er sich Zeit lässt" 2020 "$work/resolve" again 0 300 300 300

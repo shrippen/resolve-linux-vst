@@ -32,6 +32,22 @@ inline size_t stillNeeded(size_t reserve, size_t used)
     return used < reserve ? reserve - used : 0;
 }
 
+constexpr size_t kRoomBase = 128 * kMiB;
+
+// Platz, den NVIDIAs Encoder für diese Bildgröße findet: das Doppelte des Gemessenen (HEVC:
+// UHD 128 MiB, 8K 507 MiB, also 16 Byte je Bildpunkt) und ein Sockel für kleine Bilder.
+inline size_t encoderRoom(size_t width, size_t height)
+{
+    constexpr size_t kBytesPerPixel = 32;
+    return kRoomBase + width * height * kBytesPerPixel;
+}
+
+// Platz für einen Puffer: etwas mehr, weil freier Speicher in Stücken liegt.
+inline size_t bufferRoom(size_t bytes)
+{
+    return kRoomBase + bytes;
+}
+
 // Soll Resolve "Speicher voll" hören? Auf die Absage hin gibt Resolve einen Teil seines Vorrats frei. Das einmal
 // je Pause: Länger, und Resolve füllt ihn wieder auf; gemessen wurde mit 20 ms nichts langsamer.
 class RefusalRule {

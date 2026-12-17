@@ -3,14 +3,21 @@
 // Aufruf: resolve <Stelle> <Pause in ms vor jedem Versuch>…
 //   again   ruft so wie die Stelle in Resolve, die erneut fragt (findVramSites, src/sites.h)
 //   once    ruft wie Resolves Speicher für den RED-Decoder: Der Fehler geht gleich weiter
+//   encode  richtet einen Encoder für 8K ein, während ein zweiter Thread alle <Pause> ms so ruft wie
+//           bei `again` und nach einer Absage Vorrat freigibt (0: kein zweiter Thread); schreibt das Ergebnis des Encoders
+//   pitch, linear  wie encode, holt stattdessen 200 MiB beim Treiber (cuMemAllocPitch, cuMemAlloc)
 //   <Datei> lädt diese Bibliothek erst zur Laufzeit und lässt sie holen, wie ein Plugin
+#include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <thread>
 #include <unistd.h>
 
 extern "C" int cudaMalloc(void **out, size_t size) __attribute__((weak));
+extern "C" void cudaFakeRelease(size_t size) __attribute__((weak));
 extern "C" int askAgain(void **out, size_t size);
 
 // Dieselben Befehle nach dem Aufruf wie in Resolve 21.2.2; was danach kommt, ist hier egal.
@@ -44,6 +51,75 @@ int once(size_t size)
     return error;
 }
 
+// Resolve holt die Funktionen des Encoders mit dlsym aus NVIDIAs Bibliothek.
+int initializeEncoder()
+{
+    struct {
+        uint32_t version, reserved;
+        void *functions[64];
+    } list{};
+    struct {
+        uint32_t version;
+        uint8_t ids[32];
+        uint32_t width, height;
+    } params{1, {}, 7680, 4320};
+    constexpr int kInitialize = 11;
+
+    void *const library = dlopen("libcudart.so.12", RTLD_NOW);
+    const auto create = reinterpret_cast<int (*)(void *)>(dlsym(library, "NvEncodeAPICreateInstance"));
+    if (!create || create(&list) != 0) {
+        return -1;
+    }
+    return reinterpret_cast<int (*)(void *, void *)>(list.functions[kInitialize])(nullptr, &params);
+}
+
+constexpr size_t kPicture = size_t(200) << 20;
+
+int allocatePitch()
+{
+    void *const library = dlopen("libcudart.so.12", RTLD_NOW);
+    const auto allocate = reinterpret_cast<int (*)(unsigned long long *, size_t *, size_t, size_t, unsigned)>(
+        dlsym(library, "cuMemAllocPitch_v2"));
+    unsigned long long out = 0;
+    size_t pitch = 0;
+    return allocate(&out, &pitch, kPicture / 1000, 1000, 4);
+}
+
+int allocateLinear()
+{
+    void *const library = dlopen("libcudart.so.12", RTLD_NOW);
+    const auto allocate = reinterpret_cast<int (*)(unsigned long long *, size_t)>(dlsym(library, "cuMemAlloc_v2"));
+    unsigned long long out = 0;
+    return allocate(&out, kPicture);
+}
+
+// Ruft `work`, während ein zweiter Thread Bilder rechnet.
+int besideFrames(int (*work)(), int pause)
+{
+    std::atomic<bool> done{false};
+    std::thread frames([&] {
+        while (!done && pause > 0) {
+            if (again(100 << 20) != 0) {
+                cudaFakeRelease(size_t(3000) << 20);
+            }
+            usleep(useconds_t(pause) * 1000);
+        }
+    });
+    const int result = work();
+    done = true;
+    frames.join();
+    return result;
+}
+
+// Was die Stelle <where> ruft, null bei den übrigen.
+int (*besideJob(const char *where))()
+{
+    return strcmp(where, "encode") == 0 ? initializeEncoder
+           : strcmp(where, "pitch") == 0 ? allocatePitch
+           : strcmp(where, "linear") == 0 ? allocateLinear
+                                          : nullptr;
+}
+
 using Allocate = int (*)(size_t);
 
 Allocate allocator(const char *where)
@@ -62,6 +138,11 @@ Allocate allocator(const char *where)
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && besideJob(argv[1])) {
+        printf("%d\n", besideFrames(besideJob(argv[1]), atoi(argv[2])));
+        return 0;
+    }
+
     const Allocate allocate = argc > 1 ? allocator(argv[1]) : nullptr;
     if (!allocate) {
         fprintf(stderr, "%s\n", dlerror());

@@ -351,6 +351,13 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
   decoder passes an error straight on, and so may a plug-in, so they are never refused.
 - **When it refuses** (`src/vram_rule.h`): at most every 20 ms, and never twice in a row
   for the same thread. What Resolve still asks for then, it needs and gets.
+- **Resolve's own encoder** (`src/vram_encoder.cpp`) needs memory beside Resolve's memory class, and on a
+  full card Resolve gives the render job up instead of emptying its store. The library hands Resolve its own
+  version of three functions, through `dlsym`. Before `nvEncInitializeEncoder` it refuses the memory class
+  as above until there is room, 128 MiB plus 32 bytes per pixel, twice what was measured; trying again
+  afterwards is no use, because a failed call breaks the session. `cuMemAllocPitch` and `cuMemAlloc`, for the
+  encoder's pictures, get room and a second try when they fail. Each waits 3 seconds at most, and
+  not at all when there is room already.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
   mix with the main library's plain export list.
