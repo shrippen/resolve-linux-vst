@@ -225,6 +225,18 @@ AAC_LIB        := $(BUILD)/ffmpeg-aac/libavcodec.so.60
 
 aac: $(AAC_LIB)
 
+FFMPEG_OPTIONS := \
+	--enable-shared --enable-static --enable-pic --enable-runtime-cpudetect \
+	--disable-programs --disable-doc --disable-everything \
+	--disable-avdevice --disable-avformat --disable-swscale --disable-postproc \
+	--disable-avfilter --disable-iconv --disable-lzma \
+	--disable-xlib --disable-zlib --disable-bzlib --disable-vaapi --disable-vdpau \
+	--disable-cuda --disable-cuvid --disable-nvdec --disable-nvenc --disable-ffnvcodec \
+	--enable-decoder=aac,aac_fixed,aac_latm,opus --enable-parser=aac,aac_latm,ac3
+# Andere Optionen als beim letzten Bau: neu bauen, sonst fehlt einer vorhandenen Bibliothek das Neue.
+AAC_OPTIONS := $(BUILD)/ffmpeg-aac.options
+$(shell mkdir -p $(BUILD); echo '$(FFMPEG_OPTIONS)' | cmp -s - $(AAC_OPTIONS) || echo '$(FFMPEG_OPTIONS)' > $(AAC_OPTIONS))
+
 $(FFMPEG_TAR):
 	@mkdir -p $(BUILD)
 	for url in $(FFMPEG_URLS); do \
@@ -233,19 +245,12 @@ $(FFMPEG_TAR):
 		echo "$$url: failed, trying the next source" >&2; \
 	done; rm -f $@.part; exit 1
 
-$(AAC_LIB): $(FFMPEG_TAR) tools/ffmpeg-binutils.patch
+$(AAC_LIB): $(FFMPEG_TAR) tools/ffmpeg-binutils.patch $(AAC_OPTIONS)
 	rm -rf $(FFMPEG_SRC) $(BUILD)/ffmpeg-aac-build
 	tar -C $(BUILD) -xf $(FFMPEG_TAR)
 	patch -d $(FFMPEG_SRC) -p1 < tools/ffmpeg-binutils.patch
 	mkdir -p $(BUILD)/ffmpeg-aac-build
-	cd $(BUILD)/ffmpeg-aac-build && $(abspath $(FFMPEG_SRC))/configure \
-		--enable-shared --enable-static --enable-pic --enable-runtime-cpudetect \
-		--disable-programs --disable-doc --disable-everything \
-		--disable-avdevice --disable-avformat --disable-swscale --disable-postproc \
-		--disable-avfilter --disable-iconv --disable-lzma \
-		--disable-xlib --disable-zlib --disable-bzlib --disable-vaapi --disable-vdpau \
-		--disable-cuda --disable-cuvid --disable-nvdec --disable-nvenc --disable-ffnvcodec \
-		--enable-decoder=aac,aac_fixed,aac_latm,opus --enable-parser=aac,aac_latm,ac3 >/dev/null
+	cd $(BUILD)/ffmpeg-aac-build && $(abspath $(FFMPEG_SRC))/configure $(FFMPEG_OPTIONS) >/dev/null
 	$(MAKE) -C $(BUILD)/ffmpeg-aac-build
 	cd $(BUILD)/ffmpeg-aac-build && rm -f libswresample/libswresample.so* libavcodec/libavcodec.so*
 	$(MAKE) -C $(BUILD)/ffmpeg-aac-build -o libswresample/libswresample.so libavcodec/libavcodec.so

@@ -192,7 +192,8 @@ MOV is silent. resolve-linux-vst makes these play, decoded by FFmpeg:
 | MKV, WebM | added | added | added, AC-3 repaired | added |
 | MP4, MOV | added | Resolve | added | ALAC: Resolve |
 
-5.1 tracks arrive with their channels in the right places.
+5.1 tracks arrive with their channels in the right places; 7.1 tracks in MKV have no channel
+assignment in Resolve.
 
 Not covered: Vorbis and TrueHD in MKV, and bare sound files (`.aac`, `.ac3`, `.dts`, `.ogg`,
 `.opus`, `.mka`).

@@ -219,8 +219,9 @@ Along that path Resolve had faults that hit its own formats too; all are correct
 - It released the buffer of the first packet before reading it. If another thread had filled it
   in between, the track was missing at random.
 - After a jump it decoded the packets before only for AC-3 and MP3. AAC and E-AC-3, also in
-  MP4/MOV, began each cut with a wrong packet. Opus goes back 240 ms: Resolve's four packets are
-  not enough for it to settle.
+  MP4/MOV, began each cut with a wrong packet. They now start 16384 samples earlier, which is what
+  HE-AAC and Opus need to settle. Reading on without a gap keeps the decoder running; Resolve's own
+  check takes that for a jump too.
 
 AC-3 and E-AC-3 in MP4/MOV (`src/aac_mov.cpp`): the track switch marks them as 32-bit float. AAC 5.1
 in MP4/MOV is decoded in the order of the file, as Resolve expects there.

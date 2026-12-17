@@ -74,11 +74,35 @@ void testSilence()
     expect(leadingSilence(1776, 1776, 24000) == 0 && leadingSilence(1776, 1775, 24000) == 1, "Grenze");
 }
 
+// Spur aus gleich langen Paketen, das erste beginnt bei `grid`.
+struct FakeSource {
+    int64_t grid, length;
+
+    int64_t packetAt(int64_t sample, int64_t *start)
+    {
+        if (sample < grid) {
+            return -1;
+        }
+        const int64_t packet = (sample - grid) / length;
+        *start = grid + packet * length;
+        return packet;
+    }
+    int64_t samplesIn(int64_t) { return length; }
+};
+
 void testSettle()
 {
-    expect(settleStart(-312, 48000 - 312, 960) == 48000 - 312 - 12 * 960, "Opus: zwölf Pakete von 20 ms");
-    expect(settleStart(-312, 48000 - 312, 2880) == 48000 - 312 - 4 * 2880, "Opus: vier Pakete von 60 ms");
-    expect(settleStart(-312, 960 - 312, 960) == -312, "Opus: nicht vor den Anfang");
+    FakeSource opus{-312, 960};
+    int64_t start = -312 + 50 * 960;
+    expect(settleStart(opus, 50, &start, kSettleSamples) == 32 && start == -312 + 32 * 960, "Opus: 18 Pakete von 20 ms früher");
+    FakeSource he{0, 2048};
+    start = 20 * 2048;
+    expect(settleStart(he, 20, &start, kSettleSamples) == 12 && start == 12 * 2048, "HE-AAC: acht Pakete früher");
+    start = 3 * 2048;
+    expect(settleStart(he, 3, &start, kSettleSamples) == 0 && start == 0, "nicht vor den Anfang der Spur");
+    start = 20 * 2048;
+    expect(settleStart(he, 20, &start, 0) == 20 && start == 20 * 2048, "kein Platz: gleich das gesuchte Paket");
+    expect(needsSettling(kFourccAac) && needsSettling(kFourccOpus) && !needsSettling(kFourccAc3), "AC-3 übernimmt Resolve");
 }
 
 void testLayout()

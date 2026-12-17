@@ -113,17 +113,34 @@ inline uint32_t leadingSilence(int64_t grid, int64_t sample, uint32_t count)
     return grid - sample < count ? uint32_t(grid - sample) : count;
 }
 
-// Opus schwingt sich nach einem Sprung erst ein. Gemessen: nach 80 ms (so viel verlangt RFC 7845)
-// noch 0,1 neben dem durchgehend dekodierten Ton, nach 240 ms unter 0,003.
-constexpr int64_t kOpusSettleSamples = 240 * 48;
+// So viele Samples vor der gesuchten Stelle beginnt der Decoder nach einem Sprung. Gemessen gegen
+// durchgehendes Dekodieren: Opus liegt nach 80 ms (RFC 7845) noch um 0,1 daneben, nach 240 ms unter
+// 0,003; HE-AAC fehlen ohne acht Pakete zu 2048 Samples vereinzelt die Höhen.
+constexpr int64_t kSettleSamples = 8 * 2048;
 
-// Sample, ab dem Opus zu dekodieren ist, damit das Paket ab `start` stimmt: ganze Pakete früher,
-// nicht vor dem Anfang `grid` der Spur.
-inline int64_t settleStart(int64_t grid, int64_t start, uint32_t samplesPerPacket)
+// Formate, deren Decoder sich nach einem Sprung erst einschwingt und bei denen Resolve nicht selbst
+// zurückgeht.
+inline bool needsSettling(uint32_t fourcc)
 {
-    const int64_t packets = (kOpusSettleSamples + samplesPerPacket - 1) / samplesPerPacket;
-    const int64_t earlier = start - packets * samplesPerPacket;
-    return earlier > grid ? earlier : grid;
+    return fourcc == kFourccAac || fourcc == kFourccEac3 || fourcc == kFourccOpus || fourcc == kFourccDts || fourcc == kFourccMp2;
+}
+
+// Geht von `packet` (Anfang *start) zurück, bis `wanted` Samples davor liegen oder die Spur
+// beginnt. Liefert das Paket, *start seinen Anfang.
+template <typename Source>
+int64_t settleStart(Source &source, int64_t packet, int64_t *start, int64_t wanted)
+{
+    const int64_t end = *start;
+    while (end - *start < wanted) {
+        int64_t earlierStart = 0;
+        const int64_t earlier = source.packetAt(*start - source.samplesIn(packet), &earlierStart);
+        if (earlier < 0 || earlier >= packet) {
+            break;
+        }
+        packet = earlier;
+        *start = earlierStart;
+    }
+    return packet;
 }
 
 // Um wie viele Pakete der erste Block der Spur hinter 0 liegt. Resolve zählt Pakete ab dem ersten

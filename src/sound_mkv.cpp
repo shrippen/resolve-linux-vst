@@ -13,7 +13,7 @@
 //   Beschreibung     ──► describeSource      eigener FourCC → Decoder (Tabelle in aac_mov.cpp)
 //   Zusatzdaten      ──► sourceExtension     CodecPrivate der Spur
 //   Samples          ──► readSamples         Stille, bevor die Spur beginnt
-//   Sprung           ──► resolveVstPreroll   einige Pakete früher beginnen
+//   Sprung           ──► resolveVstPreroll   genug Pakete früher beginnen
 //   Anzeige          ──► trackInfo           Name des Formats
 //
 // Zwei Fehler von Resolve trafen auch AC-3 selbst: Es las die Gleitkommawerte des Decoders als
@@ -50,11 +50,10 @@ __attribute__((visibility("hidden"))) uintptr_t resolveVstMkvFirstTargets[5];
 void resolveVstMkvFirst();
 __attribute__((visibility("hidden"))) uintptr_t resolveVstPrerollTargets[2];
 void resolveVstPreroll();
-__attribute__((visibility("hidden"))) int64_t resolveVstOpusStart(void *decoder, int64_t packet, int64_t *start);
+__attribute__((visibility("hidden"))) int64_t resolveVstStart(void *decoder, int64_t packet, int64_t *start);
 }
 
-static_assert(kFourccAac == 0x61616320 && kFourccAc3 == 0x61632d33 && kFourccEac3 == 0x65632d33 && kFourccOpus == 0x4f707573
-              && kFourccDts == 0x64747320 && kFourccMp2 == 0x6d703220);
+static_assert(kFourccAc3 == 0x61632d33);
 
 // Ersatz für kMkvIdLen Byte der Spurauswahl. r12 = Spur, rax muss erhalten bleiben (Ende der
 // Liste); danach erwartet Resolve das erste Byte der CodecID in ecx und ihre Länge in rdx.
@@ -104,10 +103,10 @@ resolveVstMkvFirst:
     jmp qword ptr [rip + resolveVstMkvFirstTargets + 32]
     .size resolveVstMkvFirst, . - resolveVstMkvFirst
 
-# Nach einem Sprung braucht der Decoder die Pakete davor, sonst ist das erste falsch. Resolve tut
-# das nur bei '.mp3' und 'ac-3'. Ersatz für kMkvPrerollLen Byte; gilt auch für AAC und E-AC-3 in
-# MP4/MOV (dieselbe Decoderklasse). Opus braucht mehr als Resolves vier Pakete, resolveVstOpusStart
-# geht darum selbst zurück. r12 = Decoder, r13 = Paket, [rsp] = sein Anfang.
+# Nach einem Sprung braucht der Decoder die Pakete davor, sonst ist das erste falsch. Resolve geht
+# nur bei '.mp3' und 'ac-3' zurück, vier Pakete weit. Ersatz für kMkvPrerollLen Byte: Für die
+# übrigen Formate entscheidet resolveVstStart; das gilt auch für AAC und E-AC-3 in MP4/MOV
+# (dieselbe Decoderklasse). r12 = Decoder, r13 = Paket, [rsp] = sein Anfang.
     .p2align 4
     .type resolveVstPreroll, @function
 resolveVstPreroll:
@@ -116,24 +115,13 @@ resolveVstPreroll:
     je 1f
     cmp eax, 0x61632d33                     # 'ac-3'
     je 1f
-    cmp eax, 0x65632d33                     # 'ec-3'
-    je 1f
-    cmp eax, 0x61616320                     # 'aac '
-    je 1f
-    cmp eax, 0x4f707573                     # 'Opus'
-    je 2f
-    cmp eax, 0x64747320                     # 'dts '
-    je 1f
-    cmp eax, 0x6d703220                     # 'mp2 '
-    je 1f
-    jmp qword ptr [rip + resolveVstPrerollTargets + 8]
-1:  jmp qword ptr [rip + resolveVstPrerollTargets]
-2:  mov rdi, r12
+    mov rdi, r12
     mov rsi, r13
     mov rdx, rsp
-    call resolveVstOpusStart
+    call resolveVstStart
     mov r13, rax
     jmp qword ptr [rip + resolveVstPrerollTargets + 8]
+1:  jmp qword ptr [rip + resolveVstPrerollTargets]
     .size resolveVstPreroll, . - resolveVstPreroll
     .att_syntax prefix
 )");
@@ -195,7 +183,7 @@ static_assert(offsetof(TrackEntry, samplesPerPacket) == 0x24 && sizeof(TrackEntr
 
 constexpr int64_t kNsPerSecond = 1000000000;
 
-// Paketquelle einer Spur.
+// Paketquelle einer Spur. Die Funktionstabelle hat jeder Leser, die Felder nur der für MKV.
 struct Source {
     void **table;
     uint8_t unknown0[0x20];
@@ -209,6 +197,12 @@ struct Source {
     int64_t packetAt(int64_t sample, int64_t *start)
     {
         return reinterpret_cast<int64_t (*)(Source *, int64_t, int64_t *)>(table[2])(this, sample, start);
+    }
+
+    // Samples in einem Paket.
+    int64_t samplesIn(int64_t packet)
+    {
+        return reinterpret_cast<int64_t (*)(Source *, int64_t)>(table[7])(this, packet);
     }
 
     // Anfang von Paket 0, wie Resolve ihn rechnet: erster Block minus Vorlauf.
@@ -228,14 +222,18 @@ static_assert(offsetof(Source, track) == 0x28 && offsetof(Source, rate) == 0x3c 
 struct Decoder {
     void *table;
     Source *source; // auch Quellen anderer Leser
-    uint8_t unknown0[0x58];
+    uint8_t unknown0[0x20];
+    uint32_t fourcc;
+    uint8_t unknown1[0x34];
     uint32_t bytesPerSample; // alle Kanäle zusammen
-    uint8_t unknown1[0x0c];
+    uint8_t unknown2[0x0c];
     void *context;
-    uint8_t unknown2[0x50];
-    int64_t lastPacket; // zuletzt dekodiert, -1 = keines
+    uint8_t unknown3[0x48];
+    const uint32_t *buffer; // beginnt mit der Größe in Samples
+    int64_t nextPacket;     // folgt auf das zuletzt dekodierte, -1 = von vorn
 };
-static_assert(offsetof(Decoder, bytesPerSample) == 0x68 && offsetof(Decoder, context) == 0x78 && offsetof(Decoder, lastPacket) == 0xd0);
+static_assert(offsetof(Decoder, fourcc) == 0x30 && offsetof(Decoder, bytesPerSample) == 0x68 && offsetof(Decoder, context) == 0x78);
+static_assert(offsetof(Decoder, buffer) == 0xc8 && offsetof(Decoder, nextPacket) == 0xd0);
 
 struct Description {
     double rate;
@@ -491,21 +489,20 @@ bool resolveVstMkvOwn(const void *track)
     return ownFormat(static_cast<const Track *>(track)) != nullptr;
 }
 
-int64_t resolveVstOpusStart(void *object, int64_t packet, int64_t *start)
+// Ab welchem Paket dekodieren, damit `packet` stimmt? Resolve fragt hier bei jedem Nachladen, auch
+// wenn es lückenlos weiterliest: Dann läuft der Decoder einfach weiter.
+int64_t resolveVstStart(void *object, int64_t packet, int64_t *start)
 {
     auto *decoder = static_cast<Decoder *>(object);
-    Source *source = decoder->source;
-    ffmpeg().flush(decoder->context); // ohne vollständiges FFmpeg gibt es keine Opus-Spur
-    decoder->lastPacket = -1;
-
-    int64_t earlierStart = 0;
-    const int64_t wanted = settleStart(source->grid(), *start, source->samplesPerPacket);
-    const int64_t earlier = source->packetAt(wanted, &earlierStart);
-    if (earlier < 0 || earlier >= packet) {
+    if (packet == decoder->nextPacket || !needsSettling(decoder->fourcc) || !ffmpeg().complete) {
         return packet;
     }
-    *start = earlierStart;
-    return earlier;
+    ffmpeg().flush(decoder->context);
+    decoder->nextPacket = -1;
+    // Resolve dekodiert je Aufruf höchstens einen Puffer voll und zählt die Pakete davor mit; die
+    // gesuchte Stelle muss noch hineinpassen.
+    const int64_t room = decoder->buffer ? *decoder->buffer / 2 : 0;
+    return settleStart(*decoder->source, packet, start, room < kSettleSamples ? room : kSettleSamples);
 }
 
 void patchMkvSound(const CodeImage &code)
