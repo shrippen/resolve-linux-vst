@@ -22,7 +22,7 @@ struct NrawGpuTimes {
 extern "C" {
 #endif
 
-#define NRAW_GPU_VERSION 3
+#define NRAW_GPU_VERSION 4
 #define NRAW_GPU_ENTRY "nrawGpuApi"
 
 enum NrawGpuStatus {
@@ -44,7 +44,6 @@ enum NrawGpuKind { NRAW_GPU_LOW, NRAW_GPU_HIGH, NRAW_GPU_ONE, NRAW_GPU_KINDS };
 #define NRAW_GPU_GROUP 4       // Koeffizienten je Gruppe
 #define NRAW_GPU_PLANE_SETS 8  // Ebenen auf der Karte und im Arbeitsspeicher der CPU
 #define NRAW_GPU_PKT_HDR 7     // Bytes des Paketkopfs
-#define NRAW_GPU_SIG_BYTES 9   // Signifikanz-Bytes des Pakets
 #define NRAW_GPU_SIG_RUN 8     // Gruppen je Signifikanz-Bit
 #define NRAW_GPU_FQ_SHIFT 4
 #define NRAW_GPU_MAX_GCLI 18   // Bw
@@ -63,11 +62,13 @@ enum NrawGpuKind { NRAW_GPU_LOW, NRAW_GPU_HIGH, NRAW_GPU_ONE, NRAW_GPU_KINDS };
 #define NRAW_GPU_PACKET_SET { 0, 2, 6, 4, 1, 3, 6, 5 }
 #define NRAW_GPU_CHAIN_FIRST { 0, 1, 2, 3, 4, 5, 7 }
 
-// Bänder je Paketart: Gruppenzahl (4 Koeffizienten) und gültige Koeffizienten.
+// Bänder je Paketart: Gruppenzahl (4 Koeffizienten) und gültige Koeffizienten. sigBytes: Signifikanz-Bytes
+// des Pakets, ein Bit je NRAW_GPU_SIG_RUN Gruppen eines Bandes (9 bei 4140 Pixeln Breite, 17 bei 8268).
 struct NrawGpuLayout {
     uint32_t bands[NRAW_GPU_KINDS];
     uint32_t groups[NRAW_GPU_KINDS][NRAW_GPU_BANDS];
     uint32_t width[NRAW_GPU_KINDS][NRAW_GPU_BANDS];
+    uint32_t sigBytes[NRAW_GPU_KINDS];
 };
 
 // Lage eines Precincts im Codestream (Byte-Positionen ab SOC), vorab geprüft.
@@ -93,8 +94,11 @@ struct NrawGpuStream {
 // Zwischenergebnisse zum Vergleich im Test (peek): Zählcodes je Gruppe, GCLI je Gruppe (je Paket
 // NRAW_GPU_GROUP_STRIDE Bytes, 255 = Gruppe ohne Code).
 enum NrawGpuDump { NRAW_GPU_DUMP_CODES, NRAW_GPU_DUMP_GCLI };
-#define NRAW_GPU_GROUP_STRIDE 528
+#define NRAW_GPU_GROUP_STRIDE 1040 // 8K: 1037 Gruppen
 #define NRAW_GPU_QUIET 255
+
+// Platz eines Puffers der waagerechten Hebung: höchstens die vorletzte Stufe, die letzte schreibt in die Ebene.
+#define NRAW_GPU_LIFT_INTS(compw) (((compw) + 1) / 2)
 
 // Kopiert count Werte von src (gepinnt, nur gültig während des Aufrufs) nach dst.
 typedef void (*NrawGpuCopy)(const uint16_t *src, uint16_t *dst, size_t count);

@@ -1,7 +1,8 @@
 // Prüft den N-RAW-Decoder bitgenau gegen Mitschnitte von fastticolib. Die Prüfdaten sind
 // privat und nicht im Repo: $NRAW_FIXTURES (Standard ~/.local/share/resolve-linux-vst-fixtures) mit
 // lut.bin (int32 LE), iso800.in/.out, iso3200.in/.out, bright.in/.out (helles Motiv: Werte über
-// int16 nach der waagerechten Hebung), clip.in/.out (ausgebrannte Lichter, Ausgabe von RED). Läuft nicht in `make test`.
+// int16 nach der waagerechten Hebung), clip.in/.out (ausgebrannte Lichter, Ausgabe von RED),
+// 8k.in/.out (8268 x 4652, Ausgabe von nijinWVDC, einem unabhängigen Decoder). Läuft nicht in `make test`.
 // Je Threadzahl und Variante (CPU, GPU): 0 abweichende Pixel, Wandzeit je Bild (min/Median/max),
 // CPU-Zeit (Median). Die GPU-Variante braucht build/libresolve-linux-vst-nraw-cuda.so neben dem
 // Programm und eine Karte, sonst wird sie übersprungen. Zeitaufteilung der GPU-Variante: Vorabsuche
@@ -27,8 +28,16 @@
 
 namespace {
 
-constexpr size_t OUT_WIDTH = 4140;
-constexpr size_t OUT_HEIGHT = 2330;
+// Bildgröße des laufenden Prüfbilds, aus dem Kopf des Stroms (sizeOf).
+size_t gWidth = 0;
+size_t gHeight = 0;
+constexpr size_t WF_OFFSET = 0x32; // Wf und Hf im PIH, je 2 Byte
+
+void sizeOf(const std::vector<uint8_t> &in)
+{
+    gWidth = size_t(in[WF_OFFSET]) << 8 | in[WF_OFFSET + 1];
+    gHeight = size_t(in[WF_OFFSET + 2]) << 8 | in[WF_OFFSET + 3];
+}
 constexpr unsigned THREAD_COUNTS[] = {1, 8, 12, 16, 24};
 constexpr int RUNS = 10;
 
@@ -118,8 +127,9 @@ size_t check(const std::string &dir, const char *name, const std::vector<int32_t
         return SIZE_MAX;
     }
 
+    sizeOf(in);
     poolSetThreads(threads);
-    std::vector<uint16_t> out(OUT_WIDTH * OUT_HEIGHT, 0);
+    std::vector<uint16_t> out(gWidth * gHeight, 0);
     std::vector<double> wall;
     std::vector<double> cpu;
     std::vector<NrawGpuTimes> gpu;
@@ -170,10 +180,9 @@ size_t check(const std::string &dir, const char *name, const std::vector<int32_t
 constexpr size_t PACKETS = 8;
 constexpr size_t SLICE_PRECS = 16;
 constexpr size_t PREC_HDR = 12;
-constexpr size_t PKT_FIXED = 16;
+constexpr size_t PKT_HDR = 7;
 constexpr size_t SIG_RUN = 8;
 constexpr size_t BANDS = 6;
-constexpr size_t COMP_WIDTH = OUT_WIDTH / 2;
 constexpr size_t LEVELS = 5;
 constexpr size_t MAX_TRUNC = 15;
 constexpr int KIND_OF[PACKETS] = {0, 0, 2, 0, 1, 1, 2, 1};
@@ -182,7 +191,7 @@ constexpr size_t K2A = 2;
 constexpr size_t K2B = 6;
 
 struct PacketPos {
-    size_t at, ld, lc, ls;
+    size_t at, fixed, ld, lc, ls;
     size_t prec; // Anfang des Precincts
 };
 
@@ -202,16 +211,17 @@ uint64_t be(const uint8_t *p, int n)
     return v;
 }
 
-// Gruppen je Band der drei Paketarten (tief, hoch, eins) bei der Breite COMP_WIDTH.
+// Gruppen je Band der drei Paketarten (tief, hoch, eins) bei der Breite des Prüfbilds.
 std::vector<size_t> groupsOfKind(int kind)
 {
+    const size_t width = gWidth / 2;
     if (kind == 1) {
-        return {(COMP_WIDTH / 2 + 3) / 4, (COMP_WIDTH / 2 + 3) / 4};
+        return {(width / 2 + 3) / 4, (width / 2 + 3) / 4};
     }
     if (kind == 2) {
-        return {(COMP_WIDTH + 3) / 4};
+        return {(width + 3) / 4};
     }
-    size_t dims[LEVELS + 1] = {COMP_WIDTH};
+    size_t dims[LEVELS + 1] = {width};
     for (size_t l = 0; l < LEVELS; l++) {
         dims[l + 1] = (dims[l] + 1) / 2;
     }
@@ -224,6 +234,16 @@ std::vector<size_t> groupsOfKind(int kind)
         groups.push_back((w + 3) / 4);
     }
     return groups;
+}
+
+// Kopf eines Pakets mit seinen Signifikanz-Bits: eines je SIG_RUN Gruppen eines Bandes.
+size_t packetFixed(int kind)
+{
+    size_t bits = 0;
+    for (size_t groups : groupsOfKind(kind)) {
+        bits += (groups + SIG_RUN - 1) / SIG_RUN;
+    }
+    return PKT_HDR + (bits + 7) / 8;
 }
 
 class BitReader {
@@ -260,8 +280,8 @@ struct RefState {
 void refPacket(const uint8_t *q, int k, int ksrc, const int *gt, RefState &st, uint8_t *codes, uint8_t *gcli)
 {
     std::vector<size_t> groups = groupsOfKind(KIND_OF[k]);
-    BitReader sig(q + 7);
-    BitReader cnt(q + PKT_FIXED);
+    BitReader sig(q + PKT_HDR);
+    BitReader cnt(q + packetFixed(KIND_OF[k]));
     std::vector<uint8_t> now;
 
     for (size_t b = 0; b < groups.size(); b++) {
@@ -311,7 +331,7 @@ bool refDump(const std::vector<uint8_t> &cs, Ref &ref)
         pos += 2 + len;
     }
 
-    ref.nprec = (OUT_HEIGHT / 2 + 1) / 2;
+    ref.nprec = (gHeight / 2 + 1) / 2;
     ref.codes.assign(ref.nprec * PACKETS * NRAW_GPU_GROUP_STRIDE, 0);
     ref.gcli.assign(ref.codes.size(), 0);
     for (size_t sl = 0; sl * SLICE_PRECS < ref.nprec; sl++) {
@@ -324,7 +344,7 @@ bool refDump(const std::vector<uint8_t> &cs, Ref &ref)
             size_t at = pos + PREC_HDR;
             for (size_t k = 0; k < PACKETS; k++) {
                 size_t ld = (be(d + at, 7) >> 35) & 0xfffff, lc = (be(d + at, 7) >> 15) & 0xfffff, ls = be(d + at, 7) & 0x7fff;
-                ref.packets.push_back(PacketPos{at, ld, lc, ls, start});
+                ref.packets.push_back(PacketPos{at, packetFixed(KIND_OF[k]), ld, lc, ls, start});
                 int gt[BANDS];
                 for (size_t b = 0; b < BANDS; b++) {
                     gt[b] = truncOf(gain[WGT_OF[k] + b], prio[WGT_OF[k] + b], q, r);
@@ -332,7 +352,7 @@ bool refDump(const std::vector<uint8_t> &cs, Ref &ref)
                 size_t ksrc = k == K2A ? K2B : (k == K2B ? K2A : k);
                 size_t off = (p * PACKETS + k) * NRAW_GPU_GROUP_STRIDE;
                 refPacket(d + at, int(k), int(ksrc), gt, st, ref.codes.data() + off, ref.gcli.data() + off);
-                at += PKT_FIXED + ld + lc + ls;
+                at += packetFixed(KIND_OF[k]) + ld + lc + ls;
             }
             pos += PREC_HDR + be(d + pos, 3);
         }
@@ -385,7 +405,7 @@ struct Decoded {
 
 Decoded run(const std::vector<uint8_t> &in, const std::vector<int32_t> &lut, NrawBackend backend)
 {
-    Decoded d{NrawResult::Ok, std::vector<uint16_t>(OUT_WIDTH * OUT_HEIGHT, 0), 0};
+    Decoded d{NrawResult::Ok, std::vector<uint16_t>(gWidth * gHeight, 0), 0};
     d.result = decodeNraw(in.data(), in.size(), NrawCurve{lut.data(), lut.size()}, d.pixels.data(), d.pixels.size(), backend);
     NrawGpuTimes t{};
     if (backend == NrawBackend::Gpu && nrawGpuTimes(&t)) {
@@ -402,7 +422,7 @@ void damage(std::vector<uint8_t> &in, const Ref &ref, Part part, size_t count, b
     srand(seed);
     for (size_t n = 0; n < count; n++) {
         const PacketPos &pp = ref.packets[size_t(rand()) % ref.packets.size()];
-        size_t start = pp.at + PKT_FIXED + (part == Part::Count ? 0 : pp.lc + (part == Part::Sign ? pp.ld : 0));
+        size_t start = pp.at + pp.fixed + (part == Part::Count ? 0 : pp.lc + (part == Part::Sign ? pp.ld : 0));
         size_t len = part == Part::Count ? pp.lc : (part == Part::Data ? pp.ld : pp.ls);
         for (size_t i = 0; i < len; i++) {
             in[start + i] = ones ? 0xff : uint8_t(rand());
@@ -433,6 +453,7 @@ bool corruptTests(const std::string &dir, const std::vector<int32_t> &lut)
     if (!load(dir + "/iso800.in", good)) {
         return false;
     }
+    sizeOf(good);
     poolSetThreads(12);
     Ref ref;
     refDump(good, ref);
@@ -473,6 +494,46 @@ bool corruptTests(const std::string &dir, const std::vector<int32_t> &lut)
     return ok && back;
 }
 
+// Schnellste Wandzeit der GPU für einen Strom, wenn davor je Durchgang before dekodiert wurde.
+double fastest(const std::vector<uint8_t> &in, const std::vector<uint8_t> &before, const std::vector<int32_t> &lut)
+{
+    double best = 1e9;
+    for (int i = 0; i < RUNS; i++) {
+        sizeOf(before);
+        run(before, lut, NrawBackend::Gpu);
+        sizeOf(in);
+        std::vector<uint16_t> out(gWidth * gHeight, 0);
+        auto t0 = std::chrono::steady_clock::now();
+        decodeNraw(in.data(), in.size(), NrawCurve{lut.data(), lut.size()}, out.data(), out.size());
+        best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    return best;
+}
+
+// Zwei Bildgrößen im Wechsel (Überblendung von 4K nach 8K): die Puffer bleiben stehen, ein Bild
+// dauert nicht länger als ohne Wechsel.
+bool mixedSizes(const std::string &dir, const std::vector<int32_t> &lut)
+{
+    std::vector<uint8_t> small, large;
+    if (!load(dir + "/iso800.in", small) || !load(dir + "/8k.in", large)) {
+        return false;
+    }
+
+    constexpr double MAX_SLOWDOWN = 2.0;
+    const double alone = fastest(small, small, lut);
+    const double mixed = fastest(small, large, lut);
+    const bool ok = mixed < MAX_SLOWDOWN * alone;
+    printf("%s  4K im Wechsel mit 8K: %.1f ms, allein %.1f ms\n", ok ? "ok   " : "FEHLER", mixed, alone);
+    return ok;
+}
+
+// Was nur die Karte betrifft: Größen im Wechsel und beschädigte Ströme.
+bool cardTests(const std::string &dir, const std::vector<int32_t> &lut)
+{
+    const bool mixed = mixedSizes(dir, lut);
+    return corruptTests(dir, lut) && mixed;
+}
+
 } // namespace
 
 int main()
@@ -491,7 +552,7 @@ int main()
     }
 
     size_t bad = 0;
-    for (const char *name : {"iso800", "iso3200", "bright", "clip"}) {
+    for (const char *name : {"iso800", "iso3200", "bright", "clip", "8k"}) {
         for (unsigned threads : THREAD_COUNTS) {
             for (NrawBackend backend : {NrawBackend::Cpu, NrawBackend::Gpu}) {
                 size_t n = check(dir, name, lut, threads, backend);
@@ -508,7 +569,7 @@ int main()
     }
 
     NrawGpuTimes t{};
-    if (nrawGpuTimes(&t) && !corruptTests(dir, lut)) {
+    if (nrawGpuTimes(&t) && !cardTests(dir, lut)) {
         bad = SIZE_MAX;
     }
     return bad == 0 ? 0 : 1;

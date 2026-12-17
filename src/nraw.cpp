@@ -68,6 +68,7 @@ struct Own {
     std::atomic<bool> disabled{false};
     std::atomic<bool> otherModeLogged{false};
     std::atomic<uint64_t> calls{0};
+    NrawSizeCounts sizes;
     std::atomic<uint64_t> fallbacks{0};
     std::atomic<uint64_t> wallNs{0};
     std::atomic<uint64_t> cpuNs{0};
@@ -129,7 +130,7 @@ int ownDecode(const RedCall &call)
         ++gOwn.fallbacks;
         return callRed(gOriginal, call);
     }
-    if (nrawVerifyDue(n)) {
+    if (nrawVerifyDue(gOwn.sizes.next(call.dstBytes))) {
         return ownVerify(call, curve);
     }
 

@@ -135,6 +135,7 @@ bool gpuDecode(const Frame &f, const uint8_t *cs, const Precinct *precs, const L
     for (int kind = 0; kind < NRAW_GPU_KINDS; kind++) {
         const Layout &lay = f.lay[LAYOUT_OF_KIND[kind]];
         s.layout.bands[kind] = uint32_t(lay.bands);
+        s.layout.sigBytes[kind] = uint32_t(lay.sigBytes);
         for (int b = 0; b < lay.bands; b++) {
             s.layout.groups[kind][b] = uint32_t(lay.groups[b]);
             s.layout.width[kind][b] = uint32_t(lay.width[b]);

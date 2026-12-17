@@ -14,6 +14,18 @@ constexpr size_t HEIGHT = 2330;
 constexpr size_t LCOD_OFFSET = 0x2a; // Lcod im PIH
 constexpr size_t NC_OFFSET = 0x3a;   // Nc im PIH
 constexpr size_t SLICE_SIZE = 6;
+constexpr size_t WF_OFFSET = 0x32;   // Wf und Hf im PIH, je 2 Byte
+constexpr size_t SLICE_PRECINCTS = 16;
+constexpr size_t PRECINCT_HEADER = 12;
+constexpr size_t PACKETS = 8;
+constexpr size_t PACKET_HEADER = 7;
+
+// Bildgröße einer Kamera und die Länge ihres Signifikanzfelds je Paket (an echten Bildern gemessen).
+struct Size {
+    size_t width, height, sigBytes;
+};
+constexpr Size FOUR_K = {4140, 2330, 9};
+constexpr Size EIGHT_K = {8268, 4652, 17};
 
 // Kopf eines N-RAW-Codestreams (SOC bis WGT), ohne Bilddaten.
 const uint8_t HEADER[] = {
@@ -55,6 +67,47 @@ std::vector<uint8_t> stream(size_t body, uint8_t fill)
     return cs;
 }
 
+void put(std::vector<uint8_t> &cs, size_t at, size_t value, int bytes)
+{
+    for (int i = 0; i < bytes; i++) {
+        cs[at + i] = uint8_t(value >> (8 * (bytes - 1 - i)));
+    }
+}
+
+// Gültiges Bild ohne Inhalt: jede Gruppe "wie vorhergesagt" (Signifikanz-Bits 1), keine Daten.
+std::vector<uint8_t> flat(const Size &size, size_t sigBytes)
+{
+    std::vector<uint8_t> cs(HEADER, HEADER + sizeof HEADER);
+    put(cs, WF_OFFSET, size.width, 2);
+    put(cs, WF_OFFSET + 2, size.height, 2);
+
+    const size_t precincts = (size.height / 2 + 1) / 2;
+    for (size_t p = 0; p < precincts; p++) {
+        if (p % SLICE_PRECINCTS == 0) {
+            const size_t at = cs.size();
+            cs.resize(at + SLICE_SIZE);
+            put(cs, at, 0xff200004, 4);
+            put(cs, at + 4, p / SLICE_PRECINCTS, 2);
+        }
+        const size_t at = cs.size();
+        const size_t packet = PACKET_HEADER + sigBytes;
+        cs.resize(at + PRECINCT_HEADER, 0);
+        put(cs, at, PACKETS * packet, 3);
+        for (size_t k = 0; k < PACKETS; k++) {
+            cs.insert(cs.end(), PACKET_HEADER, 0x00);
+            cs.insert(cs.end(), sigBytes, 0xff);
+        }
+    }
+    cs.insert(cs.end(), {0xff, 0x11});
+    put(cs, LCOD_OFFSET, cs.size(), 4);
+    return cs;
+}
+
+NrawResult runFlat(const Size &size, size_t sigBytes)
+{
+    return run(flat(size, sigBytes), size.width * size.height);
+}
+
 } // namespace
 
 int main()
@@ -81,6 +134,10 @@ int main()
     big[prec + 2] = 28; // Lprc: 12 + 28 = 40 Byte
     memset(&big[prec + 12], 0xff, 7);
     expect(run(big) == NrawResult::Corrupt, "Paketlängen über das Precinct hinaus");
+
+    expect(runFlat(FOUR_K, FOUR_K.sigBytes) == NrawResult::Ok, "Bild in 4K");
+    expect(runFlat(EIGHT_K, EIGHT_K.sigBytes) == NrawResult::Ok, "Bild in 8K");
+    expect(runFlat(EIGHT_K, FOUR_K.sigBytes) == NrawResult::Corrupt, "8K mit dem Signifikanzfeld von 4K");
 
     return failures == 0 ? 0 : 1;
 }

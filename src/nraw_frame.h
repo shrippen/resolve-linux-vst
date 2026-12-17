@@ -12,8 +12,6 @@ namespace nraw {
 constexpr size_t WGT_COUNT = NRAW_GPU_WGT;
 constexpr size_t PREC_HDR = 12;   // Lprc (3), Q, R, 7 Byte Zusatz
 constexpr size_t PKT_HDR = NRAW_GPU_PKT_HDR;     // Ldat 20, Lcnt 20, Lsgn 15 Bit
-constexpr size_t SIG_BYTES = NRAW_GPU_SIG_BYTES;   // Signifikanz-Bits des Pakets
-constexpr size_t PKT_FIXED = PKT_HDR + SIG_BYTES;
 constexpr int PACKETS = NRAW_GPU_PACKETS;
 constexpr int MAX_BANDS = NRAW_GPU_BANDS;
 constexpr size_t GROUP = NRAW_GPU_GROUP;       // Koeffizienten je Gruppe
@@ -61,6 +59,7 @@ struct Layout {
     size_t cOff[MAX_BANDS] = {};  // Start der Bandkoeffizienten in vals
     size_t width[MAX_BANDS] = {}; // gültige Koeffizienten je Band
     size_t totalGroups = 0;
+    size_t sigBytes = 0; // Signifikanz-Bits des Pakets, hängen von der Breite ab
 };
 
 // Wavelet-Ebenen im Arbeitsspeicher, je nprec Zeilen zu compw Werten (K2: 2 * nprec Zeilen).
@@ -96,7 +95,7 @@ inline uint64_t be(const uint8_t *p, int bytes)
 }
 
 // Länge des Pakets ab q aus seinem Kopf; Corrupt, wenn es nicht in avail Bytes passt.
-NrawResult packetExtent(const uint8_t *q, size_t avail, size_t &used);
+NrawResult packetExtent(const Layout &lay, const uint8_t *q, size_t avail, size_t &used);
 
 // Kette der Pakete first (0, 1, 3, 4, 5, 7; 2 = die Pakete 2 und 6 zusammen) durch alle
 // Precincts einer Slice: Entropie, Dequantisierung, waagerechte Rücktransformation in f.low/f.high.

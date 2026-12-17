@@ -199,11 +199,12 @@ next to it wins). Resolve then knows these clips under the `.R3D` name: started 
 resolve-linux-vst, they are offline.
 
 N-RAW is heavy for the CPU: the RED decoder unpacks every frame on all cores. resolve-linux-vst
-decodes the frames itself instead, on an NVIDIA GPU (Turing or newer, driver 525 or newer), otherwise on the
-CPU. The result is identical to RED's, bit for bit; RED's colour processing and the Camera RAW
-settings stay as they are. The first frames and every 500th are decoded by RED as well and
-compared; on any difference or error RED takes over again. Measured on a Ryzen 9 3900X with an
-RTX 3090, 4.1K N-RAW to ProRes 422 UHD: 45-55 fps instead of 35-40.
+decodes the frames itself instead, on an NVIDIA GPU (Turing or newer, driver 525 or newer),
+otherwise on the CPU. The result is identical to RED's, bit for bit (8.3K is tested against another
+decoder); RED's colour processing and the Camera RAW settings stay as they are. The first frames of
+each picture size and every 500th are decoded by RED as well and compared; on any difference or
+error RED takes over again. Measured on a Ryzen 9 3900X with an RTX 3090, 4.1K N-RAW to ProRes 422
+UHD: 45-55 fps instead of 35-40.
 `RESOLVE_LINUX_VST_NRAW_DECODE=0` leaves decoding to RED.
 
 ### Room on the graphics card

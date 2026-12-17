@@ -231,7 +231,7 @@ A real `X.R3D` next to it wins; case is kept (`a.nev` ↔ `a.r3d`). Only in the 
 
 N-RAW frames are TicoRAW (intoPIX), a JPEG XS variant. Inside `REDR3D-x64.so` the RED SDK calls a
 statically linked fastticolib function that turns one frame's codestream into a 16-bit Bayer
-frame (4140×2330 for 4.1K); RED's colour processing and the GPU debayer follow. Unless
+frame (4140×2330 for 4.1K, 8268×4652 for 8.3K); RED's colour processing and the GPU debayer follow. Unless
 `RESOLVE_LINUX_VST_NRAW_DECODE=0`, the first time a `.NEV` opens, `nraw.cpp` finds that function
 by a byte pattern (`sites.cpp`), writes a jump to its own function and keeps the original
 reachable through a trampoline (`patch.cpp`).
@@ -248,13 +248,13 @@ codestream ─► packets (entropy, vertical gcli prediction, uniform dequantisa
 The tone curve is never shipped: it is read from the decoder context fastticolib already built.
 On the GPU (`libresolve-linux-vst-nraw-cuda.so`, driver API through `dlopen`, own context) the
 whole frame is unpacked and computed on the card: the CPU only reads the packet positions ahead.
-A frame takes about 5 ms and 11 ms of CPU time; RED needs about 11 ms on all cores. Without the
+A 4.1K frame takes about 5 ms and 11 ms of CPU time; RED needs about 11 ms on all cores. Without the
 library, `libcuda` or a card, with the card busy or when it refuses the frame, the CPU decodes
-the whole frame, with the same result bit for bit. Frames 1 to 3 and every 500th
-are decoded by RED too and compared; a difference switches our decoder off for the run and
+the whole frame, with the same result bit for bit. Frames 1 to 3 of each picture size and every
+500th are decoded by RED too and compared; a difference switches our decoder off for the run and
 saves the frame as `nraw-mismatch.*` in `$XDG_STATE_HOME/resolve-linux-vst` (default
-`~/.local/state/resolve-linux-vst`). The tone curves are
-kept per decoder context until Resolve exits, as another thread may still decode with one.
+`~/.local/state/resolve-linux-vst`). The tone curves are kept per decoder context until Resolve
+exits, as another thread may still decode with one.
 
 ## Dragging between screens
 

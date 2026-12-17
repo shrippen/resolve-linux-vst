@@ -164,7 +164,7 @@ NrawResult parseHeader(const uint8_t *d, size_t n, Header &h)
 // ---- Lagen im Strom ----------------------------------------------------------------------
 
 // Precinct ab pos: Länge, Q, R und Anfang jedes Pakets lesen, ohne zu dekodieren.
-NrawResult scanPrecinct(const uint8_t *d, size_t pos, size_t end, Precinct &pr)
+NrawResult scanPrecinct(const Frame &f, const uint8_t *d, size_t pos, size_t end, Precinct &pr)
 {
     size_t avail = end - pos;
     if (avail < PREC_HDR) {
@@ -190,7 +190,7 @@ NrawResult scanPrecinct(const uint8_t *d, size_t pos, size_t end, Precinct &pr)
     for (int k = 0; k < PACKETS; k++) {
         size_t len = 0;
         pr.pkt[k] = at;
-        NrawResult r = packetExtent(d + at, pr.end - at, len);
+        NrawResult r = packetExtent(f.lay[k], d + at, pr.end - at, len);
         if (r != NrawResult::Ok) {
             return r;
         }
@@ -215,7 +215,7 @@ NrawResult scanSlices(const Frame &f, const uint8_t *d, std::vector<Precinct> &p
         size_t count = std::min(HSL_EXPECT, f.nprec - s * HSL_EXPECT);
         for (size_t i = 0; i < count; i++) {
             Precinct &pr = precs[s * HSL_EXPECT + i];
-            NrawResult r = scanPrecinct(d, pos, f.h.end, pr);
+            NrawResult r = scanPrecinct(f, d, pos, f.h.end, pr);
             if (r != NrawResult::Ok) {
                 return r;
             }
@@ -264,9 +264,10 @@ NrawResult setupFrame(Frame &f)
                 return NrawResult::Unsupported;
             }
         }
-        if (sigBits > SIG_BYTES * 8 || lay.groups[0] == 0) {
+        if (lay.groups[0] == 0) {
             return NrawResult::Unsupported;
         }
+        lay.sigBytes = (sigBits + 7) / 8;
     }
     return NrawResult::Ok;
 }
