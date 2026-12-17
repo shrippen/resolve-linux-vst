@@ -61,6 +61,9 @@ expect "Resolves zweiter Versuch: auch dann verlässt klecks-key die Karte" 20 "
 rm -f "$FAKE_PARKED"
 expect "zwei Threads zugleich: Beide bekommen den Platz" 0 "$work/resolve" both 0
 rm -f "$FAKE_PARKED"
+FAKE_FREE=1000 FAKE_TOTAL=24000 expect "voll ohne Absage: Auch der zweite Thread versucht es ein zweites Mal" "20 20" \
+    "$work/resolve" late 1000
+rm -f "$FAKE_PARKED"
 kill "$service"
 wait "$service" || true
 rm "$work/run/klecks-key/key.sock"
@@ -81,7 +84,6 @@ lock=(flock "$reserve")
 expect "das Polster lässt die Reserve frei" 0 "$work/resolve" spare 1000
 lock=(env)
 export FAKE_FREE=1000
-expect "voll ohne Absage: Auch der zweite Thread versucht es ein zweites Mal" "22 22" "$work/resolve" late 1000
 expect "fehlt am Polster etwas, gibt Resolve dafür Vorrat frei" 020 "$work/resolve" again 0 1000 0
 unset FAKE_FREE FAKE_TOTAL
 lock=(flock "$reserve")
