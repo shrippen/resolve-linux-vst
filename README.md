@@ -243,8 +243,8 @@ may still be refused a few times, because Resolve gives memory back only when it
 Resolve's own renders can run into the same problem. With a hardware encoder (H.264 or H.265 NVIDIA)
 and a full card they stop with "Cannot find appropriate codec for encoding the video frame" or
 "Failed to encode the video frame". So resolve-linux-vst keeps a sixteenth of the card (1.5 GB of 24) for the
-encoder and gives it up when a render starts. Resolve gets it, too, before it would stop for
-lack of memory, and klecks-key's idle model leaves the card.
+encoder and gives it up when a render starts. klecks-key's idle model leaves the card when
+Resolve runs short.
 
 NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
 

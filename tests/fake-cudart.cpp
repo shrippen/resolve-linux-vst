@@ -92,6 +92,12 @@ EXPORT int cudaMemGetInfo(size_t *free, size_t *total)
     return 0;
 }
 
+// Dasselbe ohne die vorgeladene Bibliothek, für das Testprogramm.
+EXPORT int cudaFakeInfo(size_t *free, size_t *total)
+{
+    return cudaMemGetInfo(free, total);
+}
+
 EXPORT int cudaGetDevice(int *device)
 {
     *device = 0;

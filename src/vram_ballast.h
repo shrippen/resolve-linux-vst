@@ -10,6 +10,7 @@ struct BallastCard {
     bool (*memory)(size_t *free, size_t *total);
     void *(*take)(size_t size); // null: voll
     void (*give)(void *memory);
+    size_t (*keep)(); // was ein anderes Programm auf dieser Karte noch braucht: Das bleibt frei
 };
 
 // Füllt das Polster auf der Karte `device` im Hintergrund und nach jedem Verbrauch wieder. Nur der erste Aufruf zählt.

@@ -11,9 +11,13 @@
 //           Platz und 18 Bildpuffer, während niemand etwas anfordert; schreibt 0 oder den ersten Fehler
 //   twice   zweimal stall: Dazwischen ist kurz Speicher frei, den Resolve gleich wieder belegt
 //   last    wie stall, danach ruft Resolve zweimal wie bei `again`; schreibt beide Ergebnisse
-//   both    wie last, aber zwei Threads zugleich und ohne Polster; schreibt, wie viele beim zweiten Versuch nichts bekamen
+//   both    wie last, aber zwei Threads zugleich und ohne Polster; schreibt, wie viele beim zweiten Versuch nichts bekamen,
+//           und 9, wenn sie zusammen länger als 12 s warteten
+//   late    zwei Threads, denen ohne Absage der Speicher fehlt, der zweite 15 ms später; schreibt beide Ergebnisse
+//   spare   nach einer Anforderung und <Pause> ms: 0, wenn die 4000 MiB der Reserve frei geblieben sind
 //   <Datei> lädt diese Bibliothek erst zur Laufzeit und lässt sie holen, wie ein Plugin
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +30,7 @@ extern "C" int cudaMalloc(void **out, size_t size) __attribute__((weak));
 extern "C" void cudaFakeRelease(size_t size) __attribute__((weak));
 extern "C" void cudaFakeFill() __attribute__((weak));
 extern "C" void cudaFakeTakeAll() __attribute__((weak));
+extern "C" int cudaFakeInfo(size_t *free, size_t *total) __attribute__((weak));
 extern "C" int askAgain(void **out, size_t size);
 
 // Dieselben Befehle nach dem Aufruf wie in Resolve 21.2.2; was danach kommt, ist hier egal.
@@ -148,10 +153,43 @@ int both(int pause)
         again(100 << 20);
         failed += again(100 << 20) != 0;
     };
+    constexpr auto kPatience = std::chrono::seconds(12); // einmal auf klecks-key warten, nicht zweimal
+    const auto start = std::chrono::steady_clock::now();
     std::thread other(ask);
     ask();
     other.join();
-    return failed;
+    return std::chrono::steady_clock::now() - start > kPatience ? 9 : failed.load();
+}
+
+// Jeder fragt zweimal wie Resolve, 10 ms auseinander.
+void twoTries(int *first, int *second)
+{
+    *first = again(100 << 20);
+    usleep(10000);
+    *second = again(100 << 20);
+}
+
+void late(int pause)
+{
+    fillCard(pause);
+    int a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+    std::thread other([&] {
+        usleep(15000);
+        twoTries(&b1, &b2);
+    });
+    twoTries(&a1, &a2);
+    other.join();
+    printf("%d%d %d%d\n", a1, a2, b1, b2);
+}
+
+int spare(int pause)
+{
+    constexpr size_t kReserve = size_t(4000) << 20; // wie in tests/vram-hook-test.sh
+    again(1);
+    usleep(useconds_t(pause) * 1000);
+    size_t free = 0, total = 0;
+    cudaFakeInfo(&free, &total);
+    return free < kReserve;
 }
 
 // Ruft `work`, während ein zweiter Thread Bilder rechnet.
@@ -196,28 +234,36 @@ Allocate allocator(const char *where)
 
 } // namespace
 
+// Die Arten, die nur eine Pause bekommen und ihr Ergebnis selbst schreiben.
+void last(int pause)
+{
+    fillCard(pause);
+    const int first = again(100 << 20);
+    printf("%d%d\n", first, again(100 << 20));
+}
+
+template <int (*run)(int)>
+void number(int pause)
+{
+    printf("%d\n", run(pause));
+}
+
+struct Kind {
+    const char *name;
+    void (*run)(int pause);
+};
+constexpr Kind kKinds[] = {
+    {"stall", number<stall>}, {"twice", number<twice>}, {"late", late},
+    {"spare", number<spare>}, {"both", number<both>},   {"last", last},
+};
+
 int main(int argc, char **argv)
 {
-    if (argc == 3 && strcmp(argv[1], "stall") == 0) {
-        printf("%d\n", stall(atoi(argv[2])));
-        return 0;
-    }
-
-    if (argc == 3 && strcmp(argv[1], "twice") == 0) {
-        printf("%d\n", twice(atoi(argv[2])));
-        return 0;
-    }
-
-    if (argc == 3 && strcmp(argv[1], "both") == 0) {
-        printf("%d\n", both(atoi(argv[2])));
-        return 0;
-    }
-
-    if (argc == 3 && strcmp(argv[1], "last") == 0) {
-        fillCard(atoi(argv[2]));
-        const int first = again(100 << 20);
-        printf("%d%d\n", first, again(100 << 20));
-        return 0;
+    for (const Kind &kind : kKinds) {
+        if (argc == 3 && strcmp(argv[1], kind.name) == 0) {
+            kind.run(atoi(argv[2]));
+            return 0;
+        }
     }
 
     if (argc == 3 && besideJob(argv[1])) {

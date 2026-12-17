@@ -200,6 +200,16 @@ bool fromPool(const void *caller)
     return std::find(std::begin(sites.after), std::end(sites.after), reinterpret_cast<uintptr_t>(caller)) != std::end(sites.after);
 }
 
+// Was klecks-key auf der Karte des rufenden Threads noch fehlt.
+size_t keepForKey()
+{
+    Reserve reserve{};
+    if (!readReserve(&reserve) || !onThisCard(reserve.card)) {
+        return 0;
+    }
+    return stillNeeded(reserve.bytes, usedBy(reserve.pid, reserve.card));
+}
+
 // Was das Polster von der Karte braucht (BallastCard).
 bool useCard(int device)
 {
@@ -234,15 +244,29 @@ void giveMemory(void *memory)
     }
 }
 
-// Mit Resolves erster Anforderung: Vorher ist CUDA nicht bereit.
-void startOnFirstUse()
+// Die Karte, auf der das Polster liegt; -1: keins, weil Resolves Encoder nicht zu sehen ist oder noch
+// nichts angefordert wurde.
+std::atomic<bool> gEncoderSeen{false};
+std::atomic<int> gBallastCard{-1};
+
+int currentCard()
+{
+    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
+    int device = -1;
+    return getDevice && getDevice(&device) == kCudaSuccess ? device : -1;
+}
+
+// Mit Resolves erster Anforderung: Vorher ist CUDA nicht bereit. Danach: Gilt das Polster für die Karte des
+// rufenden Threads?
+bool onBallastCard()
 {
     static std::atomic<bool> started{false};
-    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
-    int device = 0;
-    if (!started.exchange(true) && getDevice && getDevice(&device) == kCudaSuccess) {
-        startBallast({useCard, cardMemory, takeMemory, giveMemory}, device);
+    const int device = currentCard();
+    if (gEncoderSeen && device >= 0 && !started.exchange(true)) {
+        gBallastCard = device;
+        startBallast({useCard, cardMemory, takeMemory, giveMemory, keepForKey}, device);
     }
+    return device >= 0 && device == gBallastCard;
 }
 
 // Die letzte Anforderung dieses Threads bekam nichts.
@@ -264,23 +288,16 @@ void waitForEncoder()
     }
 }
 
-// Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
-// Thread immer eine Zusage: Nach rund 10 ms fragt Resolve erneut, und was es dann noch will,
-// braucht es wirklich. Nach einer zweiten Absage fragt es nicht mehr dasselbe (gemessen).
+// Soll Resolve für diese Anforderung "Speicher voll" hören? Nur beim ersten Versuch (allocate): Nach
+// rund 10 ms fragt Resolve erneut, und was es dann noch will, braucht es wirklich. Nach einer zweiten
+// Absage fragt es nicht mehr dasselbe (gemessen).
 bool refused(size_t wanted, const void *caller)
 {
-    static thread_local bool secondTry = false;
-    if (secondTry) {
-        secondTry = false;
-        return false;
-    }
-
     if (!fromPool(caller)) {
         return false; // auch abgeschaltet: Dann ist keine Stelle bekannt
     }
 
-    startOnFirstUse();
-    const size_t encoders = gEncoders + missingBallast();
+    const size_t encoders = gEncoders + (onBallastCard() ? missingBallast() : 0);
     Reserve reserve{};
     const bool program = readReserve(&reserve);
     if (!program && encoders == 0) {
@@ -301,48 +318,49 @@ bool refused(size_t wanted, const void *caller)
         return false;
     }
     logRefusal(free, needed);
-    secondTry = true;
     return true;
 }
 
-// Bittet klecks-key, die Karte zu verlassen. Höchstens einmal je Pause: Wer gleichzeitig schneidet und stanzt,
-// soll nicht nach jedem Bild auf das Modell warten.
+// Bittet klecks-key, die Karte zu verlassen. Höchstens einmal je Pause, auch wenn es nicht antwortet: Wer
+// gleichzeitig schneidet und stanzt, soll nicht nach jedem Bild auf das Modell warten.
 bool parkKey()
 {
     constexpr double kPause = 30; // Sekunden
     static std::mutex mutex;
     static double last = -kPause;
+    static bool parked = false;
     const double start = now();
     const std::lock_guard<std::mutex> lock(mutex);
     if (last > start) {
-        return true; // ein anderer Thread hat gefragt, während dieser wartete
+        return parked; // ein anderer Thread hat gefragt, während dieser wartete
     }
-    if (keyFolder().empty() || now() - last < kPause || !askToPark(keyFolder())) {
+    if (keyFolder().empty() || now() - last < kPause) {
         return false;
     }
 
+    parked = askToPark(keyFolder());
     last = now();
-    logMessage("VRAM: klecks-key hat die Karte verlassen");
-    return true;
+    if (parked) {
+        logMessage("VRAM: klecks-key hat die Karte verlassen");
+    }
+    return parked;
 }
 
 // Eine Anforderung von Resolve: `call` ruft NVIDIAs Funktion. Bekommt ein Thread auch beim zweiten Versuch
-// nichts, bricht Resolve ab; dann muss klecks-key von der Karte, und reicht das nicht, geht das Polster vor.
+// nichts, muss klecks-key von der Karte. Das Polster bleibt dem Encoder: Danach leert Resolve seinen Vorrat
+// selbst ("Flushing GPU memory") und fragt noch einmal, gemessen meist mit Erfolg.
 template <class Call>
 CudaError allocate(size_t wanted, const void *caller, Call call)
 {
     waitForEncoder();
     const bool secondTry = gFailed && fromPool(caller);
     gFailed = true;
-    if (refused(wanted, caller)) {
+    if (!secondTry && refused(wanted, caller)) {
         return kCudaOutOfMemory;
     }
 
     CudaError result = call();
     if (result == kCudaOutOfMemory && secondTry && parkKey()) {
-        result = call();
-    }
-    if (result == kCudaOutOfMemory && secondTry && giveBallast(wanted) > 0) {
         result = call();
     }
     gFailed = result == kCudaOutOfMemory;
@@ -428,7 +446,8 @@ __attribute__((constructor)) void start()
         return;
     }
     pool() = found;
-    if (!watchEncoder(encoderNeeds, encoderDone, giveBallast)) {
+    gEncoderSeen = watchEncoder(encoderNeeds, encoderDone, giveBallast);
+    if (!gEncoderSeen) {
         logMessage("VRAM: Resolve bindet dlsym nicht ein, kein Platz für den Encoder");
     }
 }

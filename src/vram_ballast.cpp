@@ -83,7 +83,7 @@ private:
         size_t free = 0, total = 0;
         while (card_.memory(&free, &total)) {
             size_ = ballastSize(total);
-            if (held() + kBallastChunk > size_ || free < kBallastChunk + kRoomBase) {
+            if (held() + kBallastChunk > size_ || free < kBallastChunk + kRoomBase + card_.keep()) {
                 return;
             }
             void *const chunk = card_.take(kBallastChunk);

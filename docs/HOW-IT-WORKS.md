@@ -364,17 +364,19 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
 
   If the ballast is not enough, the library asks klecks-key to leave the card (`park` in its `PROTOCOL.md`,
   `src/key_service.cpp`) and refuses the memory class as above, for 10 seconds at most. One second after the last
-  use the ballast fills again, in steps of 20 ms, because Resolve takes freed memory back at once; what is missing
-  counts as room Resolve should leave.
+  use the ballast fills again, in steps of 20 ms, because Resolve takes freed memory back at once. It leaves free what
+  klecks-key still needs; what is missing counts as room Resolve should leave. It lies on the card Resolve first
+  asked on, and only where the library sees Resolve's encoder.
   When Resolve itself gets nothing on its second try, it would stop: then klecks-key is asked the same, at most
-  every 30 seconds, and if that does not help, the ballast goes to Resolve.
+  every 30 seconds, whatever it answers. The ballast stays the encoder's: Resolve empties its store itself then
+  and mostly gets what it asked for on the next try.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
   mix with the main library's plain export list.
 
 With other programs holding 12 of 24 GB, 7 of 24 renders (4128×3096 and 8K from an 8K timeline) stopped without the
-ballast and none with it. With 14 GB taken, 8K renders still stop now and then: 10 GB are too little for Resolve itself. With klecks-key's
-idle model (9.8 GB after a 4K frame) and 4 GB of other programs on the card, 3 of 24 stopped before and none now.
+ballast and none of 24 with it; with 14 GB, 6 of 18 and none of 8. With klecks-key's idle model (9.8 GB after a 4K
+frame) and 4 GB of other programs on the card, 3 of 24 stopped before and none of 8 now.
 
 Measured in Resolve Studio 21.2.2 on an RTX 3090: an 8K timeline went from 8.3 GB to 6.2 GB when
 more was asked for than Resolve could give, and the exported frames stayed identical. In 1125
