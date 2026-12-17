@@ -36,7 +36,7 @@ resolve-linux-vst fills those gaps at run time:
 | **AAC render** | Resolve Studio offers AAC as audio codec for MP4 and MOV; browsers and phones play the files. |
 | **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
-| **Room on the graphics card** | Resolve gives back GPU memory it only hoards when the keying service [klecks-key](https://github.com/shrippen/Klecks-Key) needs room for its OFX plug-in. |
+| **Room on the graphics card** | Resolve gives back GPU memory it only hoards when the keying service [klecks-key](https://github.com/shrippen/Klecks-Key) needs room for its OFX plug-in, and when its own hardware encoder does at the start of a render. |
 
 Tested with DaVinci Resolve Studio 21.1.1, 21.2 and 21.2.2 on Arch Linux.
 
@@ -237,9 +237,15 @@ Resolve keeps the GPU memory it once used, so over time it fills the card, and a
 calculates in another process finds no room. While [klecks-key](https://github.com/shrippen/Klecks-Key),
 the service behind the CorridorKey OFX plug-in, runs, it says how much it needs; resolve-linux-vst then
 tells Resolve that the card is full, and Resolve gives back a part of its store. What Resolve
-really needs it always gets, and the RED decoder is never refused. Without klecks-key nothing
-changes. The first frame after a start may still be refused a few times, because Resolve gives
-memory back only when it asks for more. NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
+really needs it always gets, and the RED decoder is never refused. The first frame after a start
+may still be refused a few times, because Resolve gives memory back only when it asks for more.
+
+Resolve's own renders can run into the same problem. With a hardware encoder (H.264 or H.265 NVIDIA)
+and a full card they stop with "Cannot find appropriate codec for encoding the video frame" or
+"Failed to encode the video frame". resolve-linux-vst then has Resolve make room first, which mostly takes a
+fraction of a second.
+
+At other times, and without klecks-key, nothing changes. NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
 
 ## Configuration
 

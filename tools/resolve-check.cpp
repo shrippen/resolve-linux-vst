@@ -196,6 +196,7 @@ int main(int argc, char **argv)
         {"/bin/resolve", "cudaMalloc", kCudaRuntime, "room on the graphics card"},
         {"/bin/resolve", "cudaMallocArray", kCudaRuntime, "room on the graphics card"},
         {"/bin/resolve", "cudaMalloc3DArray", kCudaRuntime, "room on the graphics card"},
+        {"/bin/resolve", "dlsym", kGlibcBase, "room for the render encoder"},
     };
     for (const auto &i : imports) {
         ElfFile elf((dir + i.file).c_str());

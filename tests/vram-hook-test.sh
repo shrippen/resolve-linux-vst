@@ -15,10 +15,10 @@ cxx=${CXX:-g++}
 # Wie Resolve mit CUDA verbunden, mit einem veränderten Aufruf, und ohne CUDA: Dann lädt sie
 # erst ein Plugin.
 mkdir "$work/late" "$work/changed" "$work/pie"
-"$cxx" -pie -fPIE -fcf-protection=none -o "$work/pie/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -fcf-protection=none -DCHANGED -o "$work/changed/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -fcf-protection=none -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl
-"$cxx" -no-pie -fcf-protection=none -Wl,--unresolved-symbols=ignore-all -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl
+"$cxx" -pie -fPIE -fcf-protection=none -o "$work/pie/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl -pthread
+"$cxx" -no-pie -fcf-protection=none -DCHANGED -o "$work/changed/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl -pthread
+"$cxx" -no-pie -fcf-protection=none -o "$work/resolve" tests/vram-hook-test.cpp "$work/libcudart.so.12" -Wl,-rpath,"$PWD/$work" -ldl -pthread
+"$cxx" -no-pie -fcf-protection=none -Wl,--unresolved-symbols=ignore-all -o "$work/late/resolve" tests/vram-hook-test.cpp -ldl -pthread
 
 # Hält die Reserve wie klecks-key: gesperrt, solange der Befehl läuft.
 mkdir -p "$work/run/klecks-key"
@@ -28,8 +28,8 @@ echo "1 4000 FFFF:FF:1F.0" >"$reserve"
 expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchen…
     local what=$1 want=$2 got
     shift 2
-    got=$(XDG_RUNTIME_DIR=$work/run RESOLVE_LINUX_VST_LOG=$work/log LD_PRELOAD=$lib \
-        timeout 10 "${lock[@]}" "$@" || echo "Ende mit $?")
+    got=$(env ${runtime:+XDG_RUNTIME_DIR="$runtime"} RESOLVE_LINUX_VST_LOG=$work/log LD_PRELOAD=$lib \
+        timeout 20 "${lock[@]}" "$@" || echo "Ende mit $?")
     if [[ $got == "$want" ]]; then
         echo "vram-hook-test: $what: ok"
         return
@@ -38,8 +38,21 @@ expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchen�
     fail=1
 }
 
+unset XDG_RUNTIME_DIR
+runtime=$work/run
 lock=(env)
 expect "Reserve ohne Sperre gilt nicht" 000 "$work/resolve" again 0 300 300
+export FAKE_FREE=100
+expect "Encoder bei voller Karte: Resolve macht vorher Platz, danach gilt nichts mehr" 00 "$work/resolve" encode 5
+expect "Resolve macht keinen: der Fehler geht weiter, ohne zu hängen" 100 "$work/resolve" encode 0
+expect "Bildpuffer des Encoders bei voller Karte" 00 "$work/resolve" pitch 5
+expect "Resolve macht keinen Platz: auch dieser Fehler geht weiter" 20 "$work/resolve" pitch 0
+runtime=
+expect "ohne XDG_RUNTIME_DIR ebenso" 00 "$work/resolve" encode 5
+runtime=$work/run
+export FAKE_FREE=5000
+expect "Encoder bei freier Karte" 00 "$work/resolve" encode 5
+unset FAKE_FREE
 lock=(flock "$reserve")
 expect "nach einer Absage bekommt der Aufrufer den Speicher" 20 "$work/resolve" again 0 0
 expect "auch wenn er sich Zeit lässt" 2020 "$work/resolve" again 0 300 300 300

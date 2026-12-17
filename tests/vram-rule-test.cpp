@@ -29,6 +29,13 @@ void reading()
     expect(stillNeeded(kNeeded, 2 * kNeeded) == 0, "mehr belegt als reserviert");
 }
 
+void encoding()
+{
+    expect(encoderRoom(7680, 4320) > 507 * kMiB && encoderRoom(7680, 4320) < 1500 * kMiB, "Platz für 8K");
+    expect(encoderRoom(3840, 2160) > 128 * kMiB && encoderRoom(3840, 2160) < 512 * kMiB, "Platz für UHD");
+    expect(bufferRoom(kMiB) > kMiB, "Platz für einen Puffer");
+}
+
 void refusing()
 {
     RefusalRule rule;
@@ -46,6 +53,7 @@ int main()
 {
     reading();
     refusing();
+    encoding();
 
     return failures ? 1 : 0;
 }
