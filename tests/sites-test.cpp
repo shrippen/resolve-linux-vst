@@ -120,8 +120,48 @@ void testNrawSites()
     expect(!findNrawSites(changed.image(), &s, &error) && !error.empty(), "N-RAW: verändertes Muster abgelehnt");
 }
 
+// Aufrufe für GPU-Speicher wie in Resolve 21.2.2: call über die PLT, danach die Fehlerprüfung.
+constexpr uintptr_t kPlt = 0x403000, kGot = 0x500000;
+constexpr uintptr_t kCalls[] = {0x401000, 0x401100, 0x401200};
+
+Code vramCode()
+{
+    Code code;
+    for (size_t k = 0; k < kVramCalls; ++k) {
+        const uintptr_t stub = kPlt + 16 * k, call = kCalls[k];
+        code.put(stub, {0xff, 0x25});
+        code.rel32(stub + 2, kGot + 8 * k, stub + 6);
+        code.put(call, {0xe8, 0, 0, 0, 0, 0x85, 0xc0, 0x0f, 0x84, 9, 9, 0, 0, 0x41, 0x89, 0xc4, 0xe8, 5, 6, 7, 8, 0x84, 0xc0});
+        code.rel32(call + 1, stub, call + 5);
+    }
+    code.put(kCalls[0] + 5, {0x85, 0xc0, 0x74, 0x62, 0x89, 0xc5, 0xe8, 5, 6, 7, 8, 0x84, 0xc0}); // kurzer Sprung
+    return code;
+}
+
+void testVramSites()
+{
+    const uintptr_t slots[kVramCalls] = {kGot, kGot + 8, kGot + 16};
+    VramSites s;
+    std::string error;
+    expect(findVramSites(vramCode().image(), slots, &s, &error), ("GPU-Speicher: Aufrufe gefunden " + error).c_str());
+    expect(s.after[0] == kCalls[0] + 5 && s.after[2] == kCalls[2] + 5, "GPU-Speicher: Rücksprungadressen");
+
+    Code red = vramCode(); // wie im Speicher des RED-Decoders: Fehler merken, weiter
+    red.put(kCalls[1] + 5, {0x89, 0xc5, 0x48, 0x89, 0xdf});
+    expect(!findVramSites(red.image(), slots, &s, &error) && error == kVramFunctions[1], "GPU-Speicher: eine Stelle anders");
+
+    Code twice = vramCode();
+    memcpy(&twice.bytes[0x1300], &twice.bytes[kCalls[2] - kBase], 23);
+    twice.rel32(0x401301, kPlt + 32, 0x401305);
+    expect(!findVramSites(twice.image(), slots, &s, &error), "GPU-Speicher: doppelte Stelle abgelehnt");
+
+    const uintptr_t others[kVramCalls] = {kGot + 80, kGot + 88, kGot + 96};
+    expect(!findVramSites(vramCode().image(), others, &s, &error), "GPU-Speicher: nur fremde Funktionen passen");
+}
+
 int main()
 {
+    testVramSites();
     testNrawSites();
     testScannerSymbols();
     const Code code = buildCode();

@@ -58,6 +58,21 @@ void hint(const CodeImage &code, const char *what, uint32_t value)
     printf("%s\n", n > 12 ? " …" : "");
 }
 
+// Resolves Aufrufe für GPU-Speicher, denen vram_reserve.cpp absagen darf.
+void checkVram(const ElfFile &elf)
+{
+    VramSites s;
+    std::string error;
+    if (!findVramSites(elf, &s, &error)) {
+        report(false, "room on the graphics card: call not found: %s", error.c_str());
+        return;
+    }
+    for (size_t k = 0; k < kVramCalls; ++k) {
+        report(true, "%s in the memory pool %#lx (room on the graphics card)", kVramFunctions[k],
+               static_cast<unsigned long>(s.after[k]));
+    }
+}
+
 void checkResolve(const std::string &path)
 {
     printf("%s\n", path.c_str());
@@ -67,6 +82,8 @@ void checkResolve(const std::string &path)
         report(false, "not a non-PIE executable");
         return;
     }
+    checkVram(elf);
+
     timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     AacSites s;
@@ -147,6 +164,10 @@ int main(int argc, char **argv)
         {"/libs/libavformat.so.60", "avcodec_find_decoder", kAvcodecVersion, "AAC import"},
         {"/libs/libavformat.so.60", "av_parser_init", kAvcodecVersion, "AAC import"},
         {"/bin/resolve", "avformat_write_header", kAvformatVersion, "AAC render"},
+        // GPU-Speicher (vram_reserve.cpp, dieselben wie in src/vram.map).
+        {"/bin/resolve", "cudaMalloc", kCudaRuntime, "room on the graphics card"},
+        {"/bin/resolve", "cudaMallocArray", kCudaRuntime, "room on the graphics card"},
+        {"/bin/resolve", "cudaMalloc3DArray", kCudaRuntime, "room on the graphics card"},
     };
     for (const auto &i : imports) {
         ElfFile elf((dir + i.file).c_str());

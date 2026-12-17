@@ -33,6 +33,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/nraw_decode.*`, `src/nraw_entropy.cpp`, `src/nraw_color.cpp`, `src/nraw_frame.h`, `src/nraw_pool.*` | The N-RAW decoder: one TicoRAW frame into the Bayer frame fastticolib would produce, bit for bit, on its own thread pool; knows neither Resolve nor RED, so `tests/` can run it. |
 | `src/nraw_gpu.*` | N-RAW decoder, its GPU part: loads the CUDA library next to the main library and hands it a whole frame (codestream plus the packet positions and truncation levels the decoder read ahead); if the library, the card or the frame is missing, busy or refused, the CPU decodes the whole frame. `nraw_gpu.h` is the only interface to the CUDA library. |
 | `src/nraw_cuda.cpp`, `src/nraw_cuda.cu`, `src/nraw_cuda_entropy.cuh` | `libresolve-linux-vst-nraw-cuda.so`: the decoder's GPU path (`nraw_cuda_entropy.cuh` unpacks the packets, `nraw_cuda.cu` does the wavelet, colour transform and tone curve), CUDA driver API through `dlopen`, own context; built only where `nvcc` exists. |
+| `src/vram_reserve.cpp`, `src/vram_rule.h`, `src/vram.map` | `libresolve-linux-vst-vram.so`: makes Resolve give back hoarded GPU memory when klecks-key needs room; the rule is pure, in `vram_rule.h`, so `tests/` can run it; `vram.map` lists the functions it replaces. |
 | `src/x11.cpp` | Drops window sizes of 0 that would make a plug-in abort Resolve. |
 | `src/drag.cpp`, `src/drag_pos.h` | Dragging between Resolve's windows on two scaled screens: corrects the mouse position Qt 5.15.2 computes (the arithmetic is pure, in `drag_pos.h`, so `tests/` can run it); a feature of its own. |
 | `src/utf8.h` | One character as UTF-8, pure, so `tests/` can run it; used by the loader and the VST3 adapter. |
@@ -42,7 +43,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/exports.map` | The list of functions the library replaces in Resolve. What is not listed here has no effect. |
 | `src/vst2.h` | The VST2 interface, shared by loader and adapter: structures, command numbers, the adapter's entry points. |
 | `tools/*.cpp` | Programs built from `src/`: `resolve-check` (do the patterns still match?), `vst3-classes` (list the plug-ins of a bundle), `wine-dpi-restore` (set the Wine DPI back from the file of previous values, through `src/wine_reg.cpp`, its log on stderr), `editor-test` (open a plug-in window without Resolve). Also the patch the AAC decoder's FFmpeg is built with. |
-| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, the order of Wine calls in a new session, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, the link folder and the categories the launcher writes, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, the nine values of the call into RED, AAC configuration, N-RAW names, the drag position, the saved VST3 state, the message when Qt functions for the editor scale are missing, UTF-8) and three local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`, and `drag-host.cpp` as a foreign program), plug-ins with `wine-dpi.sh` (`make plugin-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
+| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, the order of Wine calls in a new session, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, the link folder and the categories the launcher writes, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, the nine values of the call into RED, AAC configuration, N-RAW names, the drag position, the saved VST3 state, the message when Qt functions for the editor scale are missing, UTF-8, the rule of the VRAM reserve, the libraries the launcher preloads) and three local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`, and `drag-host.cpp` as a foreign program), plug-ins with `wine-dpi.sh` (`make plugin-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
 | `install.sh`, `start.sh`, `Makefile` | Install, start from the source folder, build, release tarball (`make dist`). |
 | `third_party/vst3_pluginterfaces` | The VST3 interface headers (submodule), unchanged. |
 | `docs/`, `scripts/`, `tools/structure-check.py` | Landing page and internals; release notes; the structure check (synced copy). |
@@ -50,7 +51,8 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 ## Layers
 
 ```
- resolve-linux-vst (launcher) ─► Resolve, with libresolve-linux-vst.so preloaded
+ resolve-linux-vst (launcher) ─► Resolve, with libresolve-linux-vst.so and, beside it,
+        │                        libresolve-linux-vst-vram.so preloaded
         │ calls the built tools vst3-classes, │
         ▼ resolve-check, wine-dpi-restore     │
         ┌───────────────┬─────────────┬───────┴─────┬─────────────┐
@@ -92,6 +94,9 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
   feature of their own.
 - What two features need lives below them, once, in a file that is no feature: the log,
   the question which program the library runs in, writing a jump into Resolve's code.
+- The VRAM reserve is a second preloaded library (its functions need a symbol version the main
+  export list cannot carry). It knows no other feature and uses only `log`, `process` and
+  `sites.cpp`. klecks-key and it agree on one file, described in klecks-key's `PROTOCOL.md`.
 - Only `sites.cpp` holds byte patterns. A feature asks it for its places and never
   searches or uses a fixed address itself. A pattern that no longer matches switches off
   its own feature only and logs why.

@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
@@ -301,6 +302,35 @@ bool ElfFile::imports(const char *name, const char *version) const
     return false;
 }
 
+uintptr_t ElfFile::importSlot(const char *name) const
+{
+    if (!base_) {
+        return 0;
+    }
+    auto *eh = reinterpret_cast<const Elf64_Ehdr *>(base_);
+    if (eh->e_shoff + eh->e_shnum * sizeof(Elf64_Shdr) > size_) {
+        return 0;
+    }
+
+    auto *sh = reinterpret_cast<const Elf64_Shdr *>(base_ + eh->e_shoff);
+    for (int i = 0; i < eh->e_shnum; ++i) {
+        if (sh[i].sh_type != SHT_RELA || sh[i].sh_link >= eh->e_shnum || sh[sh[i].sh_link].sh_type != SHT_DYNSYM) {
+            continue;
+        }
+        const Elf64_Shdr &dynsym = sh[sh[i].sh_link];
+        auto *syms = reinterpret_cast<const Elf64_Sym *>(base_ + dynsym.sh_offset);
+        auto *strs = reinterpret_cast<const char *>(base_ + sh[dynsym.sh_link].sh_offset);
+        auto *relas = reinterpret_cast<const Elf64_Rela *>(base_ + sh[i].sh_offset);
+        for (size_t j = 0; j < sh[i].sh_size / sizeof(Elf64_Rela); ++j) {
+            const bool jump = ELF64_R_TYPE(relas[j].r_info) == R_X86_64_JUMP_SLOT;
+            if (jump && strcmp(strs + syms[ELF64_R_SYM(relas[j].r_info)].st_name, name) == 0) {
+                return relas[j].r_offset;
+            }
+        }
+    }
+    return 0;
+}
+
 bool ElfFile::code(CodeImage *image) const
 {
     *image = {};
@@ -396,6 +426,73 @@ bool findNrawSites(const CodeImage &code, NrawSites *s, std::string *error)
     }
     s->decode = hit;
     return true;
+}
+
+// Aus Resolve 21.2.2 (0x7915922, 0x7915cf2, 0x7915d73): call; test eax,eax; je; Fehler merken
+// (ebp oder r12d); call; test al,al. Der Sprung ist kurz oder lang.
+constexpr const char *kAsksAgain[] = {
+    "e8 ?? ?? ?? ?? 85 c0 74 ?? 89 c5 e8 ?? ?? ?? ?? 84 c0",
+    "e8 ?? ?? ?? ?? 85 c0 74 ?? 41 89 c4 e8 ?? ?? ?? ?? 84 c0",
+    "e8 ?? ?? ?? ?? 85 c0 0f 84 ?? ?? ?? ?? 89 c5 e8 ?? ?? ?? ?? 84 c0",
+    "e8 ?? ?? ?? ?? 85 c0 0f 84 ?? ?? ?? ?? 41 89 c4 e8 ?? ?? ?? ?? 84 c0",
+};
+
+// Der GOT-Eintrag, über den der Befehl `call` an `addr` springt: call → PLT: jmp [rip+…].
+// 0, wenn das Ziel keine solche Zeile der PLT ist.
+static uintptr_t slotOfCall(const CodeImage &code, uintptr_t addr)
+{
+    constexpr size_t kCallSize = 5, kJumpSize = 6;
+    const uintptr_t stub = addr + kCallSize + uintptr_t(intptr_t(rel32(code, addr + 1)));
+    if (stub < code.addr || stub + kJumpSize > code.addr + code.size) {
+        return 0;
+    }
+    if (*at(code, stub) != 0xff || *at(code, stub + 1) != 0x25) {
+        return 0;
+    }
+    return stub + kJumpSize + uintptr_t(intptr_t(rel32(code, stub + 2)));
+}
+
+bool findVramSites(const CodeImage &code, const uintptr_t (&slots)[kVramCalls], VramSites *s, std::string *error)
+{
+    constexpr size_t kMaxHits = 64, kCallSize = 5;
+    *s = {};
+    for (const char *text : kAsksAgain) {
+        uintptr_t hits[kMaxHits];
+        const size_t count = std::min(findAll(code, Pattern(text), code.addr, code.addr + code.size, hits, kMaxHits), kMaxHits);
+        for (size_t i = 0; i < count; ++i) {
+            const uintptr_t slot = slotOfCall(code, hits[i]);
+            for (size_t k = 0; slot && k < kVramCalls; ++k) {
+                if (slots[k] != slot) {
+                    continue;
+                }
+                if (s->after[k]) {
+                    return fail(error, "call not unique");
+                }
+                s->after[k] = hits[i] + kCallSize;
+            }
+        }
+    }
+
+    for (size_t k = 0; k < kVramCalls; ++k) {
+        if (!s->after[k]) {
+            return fail(error, kVramFunctions[k]);
+        }
+    }
+    return true;
+}
+
+bool findVramSites(const ElfFile &elf, VramSites *s, std::string *error)
+{
+    CodeImage code;
+    if (!elf.isExecutable() || !elf.code(&code)) {
+        return fail(error, "PIE or no code segment"); // nur ohne PIE gelten die Adressen der Datei zur Laufzeit
+    }
+
+    uintptr_t slots[kVramCalls];
+    for (size_t k = 0; k < kVramCalls; ++k) {
+        slots[k] = elf.importSlot(kVramFunctions[k]);
+    }
+    return findVramSites(code, slots, s, error);
 }
 
 size_t findConstant(const CodeImage &code, uint32_t value, uintptr_t *out, size_t max)

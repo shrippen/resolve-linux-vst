@@ -1,0 +1,10 @@
+/* Die Funktionen, die libresolve-linux-vst-vram.so in Resolve ersetzt (vram_reserve.cpp). Der
+   Name der Version bindet sie an Aufrufe für libcudart.so.12. */
+libcudart.so.12 {
+    global:
+        cudaMalloc;
+        cudaMallocArray;
+        cudaMalloc3DArray;
+    local:
+        *;
+};

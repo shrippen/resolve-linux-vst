@@ -368,7 +368,11 @@ rescan)
     # zurücksetzen. LD_PRELOAD nur für Resolve, nicht für die Wine-Aufrufe hier.
     mkdir -p "$(dirname "$restore")"
     status=0
-    RESOLVE_LINUX_VST_WINE_RESTORE=$restore LD_PRELOAD="$lib${LD_PRELOAD:+:$LD_PRELOAD}" "$resolve" "$@" || status=$?
+    preload=$lib
+    # Die VRAM-Reserve liegt neben der Bibliothek, bei einer eigenen (RESOLVE_LINUX_VST_LIB) fehlt sie.
+    vram=$(dirname "$lib")/libresolve-linux-vst-vram.so
+    [[ -f $vram ]] && preload+=:$vram
+    RESOLVE_LINUX_VST_WINE_RESTORE=$restore LD_PRELOAD="$preload${LD_PRELOAD:+:$LD_PRELOAD}" "$resolve" "$@" || status=$?
     # Nach einem Absturz hängen yabridge-Plugingruppen (z. B. Waves) beim nächsten Editor bis
     # zu zwei Minuten, weil sie den verschwundenen Host noch bedienen: beenden.
     if ((status >= 128)) && pkill -f "$group_host"; then

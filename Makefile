@@ -32,7 +32,7 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test scale-test utf8-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test
 # Mit privaten Prüfdaten, nicht in `make test`.
 LOCAL_TESTS := nraw-test
 
@@ -69,6 +69,7 @@ $(foreach t,$(TESTS) $(LOCAL_TESTS),$(eval SRC_$(t) := tests/$(t).cpp $(EXTRA_$(
 NVCC      ?= /opt/cuda/bin/nvcc
 CUDA_INC  ?= $(abspath $(dir $(NVCC))/../include)
 CUDA_LIB  := $(BUILD)/libresolve-linux-vst-nraw-cuda.so
+VRAM_LIB  := $(BUILD)/libresolve-linux-vst-vram.so
 ifneq ($(wildcard $(NVCC)),)
 CUDA_TARGET := $(CUDA_LIB)
 else
@@ -76,7 +77,7 @@ CUDA_TARGET :=
 $(info nvcc nicht gefunden ($(NVCC)): ohne N-RAW-GPU-Bibliothek)
 endif
 
-all: $(BUILD)/libresolve-linux-vst.so $(BUILD)/vst3-classes $(BUILD)/resolve-check $(BUILD)/wine-dpi-restore $(CUDA_TARGET)
+all: $(BUILD)/libresolve-linux-vst.so $(VRAM_LIB) $(BUILD)/vst3-classes $(BUILD)/resolve-check $(BUILD)/wine-dpi-restore $(CUDA_TARGET)
 
 $(BUILD)/nraw_cuda.ptx: src/nraw_cuda.cu src/nraw_cuda_entropy.cuh src/nraw_gpu.h
 	@mkdir -p $(BUILD)
@@ -98,6 +99,12 @@ LIBS_libresolve-linux-vst.so := $(LDLIBS)
 PIC_libresolve-linux-vst.so := 1
 VST3_libresolve-linux-vst.so := 1
 $(BUILD)/libresolve-linux-vst.so: src/exports.map
+
+# Die VRAM-Reserve: eigene Bibliothek mit eigener Exportliste (Grund in src/vram_reserve.cpp).
+VRAM_SRC := src/vram_reserve.cpp src/sites.cpp src/log.cpp src/process.cpp
+$(VRAM_LIB): $(VRAM_SRC) src/vram.map src/vram_rule.h src/log.h src/process.h src/sites.h
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=src/vram.map -o $@ $(VRAM_SRC) -ldl
 
 SRC_vst3-classes := tools/vst3-classes.cpp $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp
 FLAGS_vst3-classes := $(VST3INC)
@@ -130,8 +137,9 @@ endef
 RUN_NAMES := resolve VstScanner editor-test
 run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test scale-test,$(1)),@mkdir -p $(BUILD)/process-names$(NEWLINE)for name in $(RUN_NAMES); do cp $(BUILD)/$(1) $(BUILD)/process-names/$$name && $(BUILD)/process-names/$$name || exit 1; done$(NEWLINE))
 
-test: $(addprefix $(BUILD)/,$(TESTS))
+test: $(addprefix $(BUILD)/,$(TESTS)) $(VRAM_LIB)
 	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh
+	tests/vram-hook-test.sh
 	tests/link-test.sh
 	tests/categories-test.sh
 	tests/scripts-test.sh
@@ -161,7 +169,7 @@ $(BUILD)/drag-app/drag-host: tests/drag-host.cpp
 
 # clean lässt den AAC-Decoder (FFmpeg-Build dauert) stehen, distclean nimmt alles.
 clean:
-	rm -f $(addprefix $(BUILD)/,libresolve-linux-vst.so vst3-classes resolve-check wine-dpi-restore nraw_cuda.ptx editor-test editor-test.d libresolve-linux-vst-nraw-cuda.d $(TESTS) $(LOCAL_TESTS)) $(CUDA_LIB)
+	rm -f $(addprefix $(BUILD)/,libresolve-linux-vst.so vst3-classes resolve-check wine-dpi-restore nraw_cuda.ptx editor-test editor-test.d libresolve-linux-vst-nraw-cuda.d $(TESTS) $(LOCAL_TESTS)) $(CUDA_LIB) $(VRAM_LIB)
 	rm -rf $(BUILD)/obj
 	rm -rf $(BUILD)/drag-app
 	rm -rf $(BUILD)/dist $(BUILD)/process-names
@@ -178,6 +186,7 @@ install: all
 	install -Dm755 $(BUILD)/vst3-classes $(PREFIX)/lib/resolve-linux-vst/vst3-classes
 	install -Dm755 $(BUILD)/resolve-check $(PREFIX)/lib/resolve-linux-vst/resolve-check
 	install -Dm755 $(BUILD)/wine-dpi-restore $(PREFIX)/lib/resolve-linux-vst/wine-dpi-restore
+	install -Dm755 $(VRAM_LIB) $(PREFIX)/lib/resolve-linux-vst/libresolve-linux-vst-vram.so
 	if [ -f $(CUDA_LIB) ]; then install -Dm755 $(CUDA_LIB) $(PREFIX)/lib/resolve-linux-vst/libresolve-linux-vst-nraw-cuda.so; fi
 	if [ -f $(AAC_LIB) ]; then install -Dm755 $(AAC_LIB) $(PREFIX)/lib/resolve-linux-vst/ffmpeg-aac/libavcodec.so.60; fi
 	install -Dm755 resolve-linux-vst $(PREFIX)/bin/resolve-linux-vst

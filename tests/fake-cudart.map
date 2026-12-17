@@ -1,0 +1,8 @@
+/* Version der Symbole wie in NVIDIAs Bibliothek, für tests/fake-cudart.cpp. */
+libcudart.so.12 {
+    global:
+        cuda*;
+        allocate;
+    local:
+        *;
+};
