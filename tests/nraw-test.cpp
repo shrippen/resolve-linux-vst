@@ -527,6 +527,13 @@ bool mixedSizes(const std::string &dir, const std::vector<int32_t> &lut)
     return ok;
 }
 
+// Was nur die Karte betrifft: Größen im Wechsel und beschädigte Ströme.
+bool cardTests(const std::string &dir, const std::vector<int32_t> &lut)
+{
+    const bool mixed = mixedSizes(dir, lut);
+    return corruptTests(dir, lut) && mixed;
+}
+
 } // namespace
 
 int main()
@@ -562,10 +569,7 @@ int main()
     }
 
     NrawGpuTimes t{};
-    if (nrawGpuTimes(&t) && !mixedSizes(dir, lut)) {
-        bad = SIZE_MAX;
-    }
-    if (nrawGpuTimes(&t) && !corruptTests(dir, lut)) {
+    if (nrawGpuTimes(&t) && !cardTests(dir, lut)) {
         bad = SIZE_MAX;
     }
     return bad == 0 ? 0 : 1;
