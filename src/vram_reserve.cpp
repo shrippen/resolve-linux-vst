@@ -218,10 +218,14 @@ bool refused(size_t wanted, const void *caller)
         return false;
     }
 
+    if (!fromPool(caller)) {
+        return false; // auch abgeschaltet: Dann ist keine Stelle bekannt
+    }
+
     const size_t encoders = gEncoders;
     Reserve reserve{};
     const bool program = readReserve(&reserve);
-    if ((!program && encoders == 0) || !fromPool(caller)) {
+    if (!program && encoders == 0) {
         return false;
     }
 
