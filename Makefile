@@ -11,7 +11,7 @@ BUILD ?= build
 
 VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.cpp src/vst3_module.cpp src/vst3_params.cpp
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
-SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
+SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
 
 # Programme ohne -fPIC (alles außer der Bibliothek)
 CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
@@ -32,9 +32,9 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test sound-rule-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test
-# Mit privaten Prüfdaten, nicht in `make test`.
-LOCAL_TESTS := nraw-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test aac-export-test sound-rule-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test
+# Mit privaten Prüfdaten oder Resolves Bibliotheken, nicht in `make test`.
+LOCAL_TESTS := nraw-test aac-encoder-test
 
 EXTRA_process-test := src/process.cpp
 # Ohne weggelassene Kopien, damit ein Zeiger in eine Kopie auffällt.
@@ -43,6 +43,9 @@ EXTRA_scale-test := src/scale.cpp src/process.cpp src/log.cpp
 LIBS_scale-test := -ldl
 EXTRA_sites-test := src/sites.cpp
 EXTRA_patch-test := src/patch.cpp src/log.cpp src/sites.cpp
+EXTRA_aac-export-test := src/patch.cpp src/log.cpp src/sites.cpp
+EXTRA_aac-encoder-test := src/aac_encoder.cpp src/aac.cpp src/log.cpp src/process.cpp
+LIBS_aac-encoder-test := -ldl
 EXTRA_plugin-conf-test := src/plugin_conf.cpp
 EXTRA_wine-hold-test := src/wine_dpi.cpp src/wine_reg.cpp src/plugin_conf.cpp src/scale.cpp src/process.cpp src/log.cpp
 LIBS_wine-hold-test := -ldl
@@ -129,6 +132,11 @@ $(BUILD)/nraw-test: $(CUDA_TARGET)
 nraw-test: $(BUILD)/nraw-test
 	$(BUILD)/nraw-test
 
+# AAC-Encoder ohne Resolve, aber mit dessen libavutil (Ordner RESOLVE_LIBS).
+RESOLVE_LIBS ?= /opt/resolve/libs
+aac-encoder-test: $(BUILD)/aac-encoder-test aac
+	LD_LIBRARY_PATH=$(RESOLVE_LIBS) RESOLVE_LINUX_VST_LOG=- RESOLVE_LINUX_VST_AAC=$(abspath $(AAC_LIB)) $(BUILD)/aac-encoder-test
+
 # Ein Aufruf je Test; process-test und scale-test laufen zusätzlich unter den Namen, nach denen Resolve fragt.
 define NEWLINE
 
@@ -177,7 +185,7 @@ clean:
 distclean:
 	rm -rf $(BUILD)
 
-.PHONY: all test nraw-test plugin-test clean distclean
+.PHONY: all test nraw-test aac-encoder-test plugin-test clean distclean
 
 PREFIX ?= $(HOME)/.local
 
@@ -210,8 +218,8 @@ $(BUILD)/editor-test: tools/editor-test.cpp $(BUILD)/libresolve-linux-vst.so
 
 -include $(BUILD)/editor-test.d $(BUILD)/libresolve-linux-vst-nraw-cuda.d
 
-# AAC- und Opus-Decoder (src/aac.cpp): FFmpeg 6.0 wie in Resolve, nur libavcodec mit diesen
-# beiden. Opus braucht libswresample, die Resolve nicht mitbringt: Sie kommt fest in dieselbe
+# AAC- und Opus-Decoder (src/aac.cpp) und AAC-Encoder (src/aac_encoder.cpp): FFmpeg 6.0 wie in
+# Resolve, nur libavcodec mit diesen dreien. Opus braucht libswresample, die Resolve nicht mitbringt: Sie kommt fest in dieselbe
 # Datei (die geteilte wird vor dem zweiten Linken gelöscht, sonst nähme der Linker sie). Lädt die
 # Quellen von ffmpeg.org, sonst vom BLFS-Spiegel (dieselbe Datei; ffmpeg.org ist von GitHub
 # Actions aus oft nicht erreichbar). Der Patch ist Upstream-Commit effadce6 (neue binutils).
@@ -232,7 +240,7 @@ FFMPEG_OPTIONS := \
 	--disable-avfilter --disable-iconv --disable-lzma \
 	--disable-xlib --disable-zlib --disable-bzlib --disable-vaapi --disable-vdpau \
 	--disable-cuda --disable-cuvid --disable-nvdec --disable-nvenc --disable-ffnvcodec \
-	--enable-decoder=aac,aac_fixed,aac_latm,opus --enable-parser=aac,aac_latm,ac3
+	--enable-decoder=aac,aac_fixed,aac_latm,opus --enable-encoder=aac --enable-parser=aac,aac_latm,ac3
 # Andere Optionen als beim letzten Bau: neu bauen, sonst fehlt einer vorhandenen Bibliothek das Neue.
 AAC_OPTIONS := $(BUILD)/ffmpeg-aac.options
 $(shell mkdir -p $(BUILD); echo '$(FFMPEG_OPTIONS)' | cmp -s - $(AAC_OPTIONS) || echo '$(FFMPEG_OPTIONS)' > $(AAC_OPTIONS))

@@ -55,6 +55,10 @@ bool redirectWanted(uintptr_t addr, const void *replacement);
 // oder fehlt ein Symbol, geschieht dafür nichts.
 void redirectFunctions(const ElfFile &elf, const char *exe, const Redirect *list, size_t count);
 
+// Ersetzt im Hauptprogramm (nicht in seinen Bibliotheken) die eingebundene Funktion `name`:
+// Seine Aufrufe landen bei `replacement`. false, wenn es sie nicht einbindet.
+bool replaceImport(const char *name, void *replacement);
+
 // libc++ __tree_node<pair<const K, int>> und std::map: begin, end_node (nur left = Wurzel),
 // size. K ist uint32_t (AAC) oder int (Kategorien des Laders); beide 4 Byte, gleiche Bits. Der Schlüssel liegt ab 0x1c, der Wert ab 0x20; stimmt das nicht mehr,
 // bricht der Bau ab.

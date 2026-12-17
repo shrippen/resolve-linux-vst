@@ -28,15 +28,25 @@ constexpr size_t kContextFlags2 = 0x50;
 constexpr size_t kContextExtradata = 0x58;
 constexpr size_t kContextExtradataSize = 0x60;
 constexpr size_t kContextSampleRate = 0x160;
+constexpr size_t kContextSampleFormat = 0x168;
+constexpr size_t kContextChLayout = 0x390;
 constexpr size_t kContextChannels = 0x394; // ch_layout.nb_channels
+constexpr int kSampleFloatPlanar = 8;      // AV_SAMPLE_FMT_FLTP
+constexpr int kErrorEof = -0x20464f45;     // AVERROR_EOF
 constexpr int kOptSearchChildren = 1;  // AV_OPT_SEARCH_CHILDREN
 constexpr int kChannelOrderCoded = 1;  // AAC, Option channel_order
 constexpr int kFlag2SkipManual = 1 << 29; // AV_CODEC_FLAG2_SKIP_MANUAL
 
 // AVPacket und AVFrame in FFmpeg 6.0
+constexpr size_t kPacketPts = 0x08;
 constexpr size_t kPacketData = 0x18;
+constexpr size_t kPacketSize = 0x20;
+constexpr size_t kFrameExtendedData = 0x60;
 constexpr size_t kFrameSamples = 0x70;
 constexpr size_t kFrameFormat = 0x74;
+constexpr size_t kFramePts = 0x88;
+constexpr size_t kFrameSampleRate = 0xd0;
+constexpr size_t kFrameChLayout = 0x1c0;
 
 // AVFormatContext, AVStream, AVCodecParameters in FFmpeg 6.0 (libavformat 60)
 constexpr size_t kFormatNbStreams = 0x2c;
