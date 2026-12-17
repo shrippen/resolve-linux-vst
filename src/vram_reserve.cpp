@@ -42,7 +42,7 @@
 namespace {
 
 constexpr const char *kSwitch = "RESOLVE_LINUX_VST_VRAM";
-constexpr double kEncoderPatience = 3;  // Sekunden, die ein Encoder auf Platz wartet
+constexpr double kEncoderPatience = 10; // Sekunden, die ein Encoder auf Platz wartet; gemessen bis 2,8
 constexpr useconds_t kEncoderStep = 10000;
 constexpr double kLogPause = 60; // Sekunden zwischen zwei Zeilen im Protokoll
 
@@ -244,7 +244,7 @@ bool refused(size_t wanted, const void *caller)
 }
 
 // Resolve soll so viel freigeben, dass der Encoder `room` findet. Gewartet wird nur bei voller
-// Karte, gemessen 0,1 bis 0,2 s.
+// Karte, gemessen meist unter 0,3 s, einmal 2,8 s.
 void encoderNeeds(size_t room)
 {
     gEncoders += room;

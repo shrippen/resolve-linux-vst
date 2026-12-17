@@ -29,7 +29,7 @@ expect() { # Beschreibung, erwartet, Programm, Stelle, Pausen vor den Versuchenâ
     local what=$1 want=$2 got
     shift 2
     got=$(env ${runtime:+XDG_RUNTIME_DIR="$runtime"} RESOLVE_LINUX_VST_LOG=$work/log LD_PRELOAD=$lib \
-        timeout 10 "${lock[@]}" "$@" || echo "Ende mit $?")
+        timeout 20 "${lock[@]}" "$@" || echo "Ende mit $?")
     if [[ $got == "$want" ]]; then
         echo "vram-hook-test: $what: ok"
         return

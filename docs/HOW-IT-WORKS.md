@@ -356,7 +356,7 @@ resolve ── cudaMalloc… ──► libresolve-linux-vst-vram.so ──► li
   version of two functions, through `dlsym`. Before `nvEncInitializeEncoder` it refuses the memory class
   as above until there is room, 128 MiB plus 32 bytes per pixel, twice what was measured; trying again
   afterwards is no use, because a failed call breaks the session. `cuMemAllocPitch`, for the encoder's
-  pictures, gets room and a second try when it fails. Each waits 3 seconds at most, and
+  pictures, gets room and a second try when it fails. Each waits 10 seconds at most, and
   not at all when there is room already.
 - **Why a library of its own:** its functions carry the version `libcudart.so.12`. A library in
   Resolve uses `libcudart.so.11.0`; its calls must not end up in the newer one. Version names do not
