@@ -494,7 +494,7 @@ bool resolveVstMkvOwn(const void *track)
 int64_t resolveVstStart(void *object, int64_t packet, int64_t *start)
 {
     auto *decoder = static_cast<Decoder *>(object);
-    if (packet == decoder->nextPacket || !needsSettling(decoder->fourcc) || !ffmpeg().complete) {
+    if (!restarts(decoder->fourcc, packet, decoder->nextPacket) || !ffmpeg().complete) {
         return packet;
     }
     ffmpeg().flush(decoder->context);

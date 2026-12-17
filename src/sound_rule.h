@@ -125,6 +125,13 @@ inline bool needsSettling(uint32_t fourcc)
     return fourcc == kFourccAac || fourcc == kFourccEac3 || fourcc == kFourccOpus || fourcc == kFourccDts || fourcc == kFourccMp2;
 }
 
+// Muss der Decoder neu ansetzen, um `packet` zu liefern? Nicht, wenn es auf das zuletzt dekodierte
+// folgt: Leeren kostete HE-AAC sonst bei jedem Nachladen die Höhen.
+inline bool restarts(uint32_t fourcc, int64_t packet, int64_t nextPacket)
+{
+    return packet != nextPacket && needsSettling(fourcc);
+}
+
 // Geht von `packet` (Anfang *start) zurück, bis `wanted` Samples davor liegen oder die Spur
 // beginnt. Liefert das Paket, *start seinen Anfang.
 template <typename Source>

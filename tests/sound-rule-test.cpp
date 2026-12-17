@@ -102,6 +102,8 @@ void testSettle()
     expect(settleStart(he, 3, &start, kSettleSamples) == 0 && start == 0, "nicht vor den Anfang der Spur");
     start = 20 * 2048;
     expect(settleStart(he, 20, &start, 0) == 20 && start == 20 * 2048, "kein Platz: gleich das gesuchte Paket");
+    expect(!restarts(kFourccAac, 100, 100), "lückenlos weiter: Decoder läuft durch");
+    expect(restarts(kFourccAac, 101, 100) && restarts(kFourccAac, 0, -1), "Sprung und Beginn: neu ansetzen");
     expect(needsSettling(kFourccAac) && needsSettling(kFourccOpus) && !needsSettling(kFourccAc3), "AC-3 übernimmt Resolve");
 }
 

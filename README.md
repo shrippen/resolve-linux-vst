@@ -180,7 +180,8 @@ Resolve's bundled FFmpeg is built without the AAC decoder. resolve-linux-vst bri
 `libavcodec` 6.0 with only the AAC and Opus decoders (built from the official FFmpeg sources) and hands it
 to Resolve when it asks for AAC. For MP4 and MOV it also teaches Resolve's QuickTime reader to
 pass AAC tracks on. The audio is bit-identical to `ffmpeg`'s output except for the encoder
-priming at the very start of some files (the first 1024 samples, 21 ms of near silence).
+priming at the very start of some files (the first 1024 samples, 21 ms of near silence). HE-AACv2 in
+MP4 and MOV is the exception: Resolve reads it as mono, and it sounds wrong.
 
 ### Sound in MKV, WebM and MP4
 
