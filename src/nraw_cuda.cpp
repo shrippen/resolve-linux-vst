@@ -98,6 +98,8 @@ struct State {
     size_t planesBytes = 0;
     size_t planeBytes = 0;
     size_t bayerBytes = 0;
+    size_t planeCap = 0;          // angelegt; die Größen darüber sind die des laufenden Bildes
+    size_t bayerCap = 0;
     std::vector<uint16_t> levels; // Stand auf der Karte
     void *hostBayer = nullptr;    // gepinnt
 
@@ -109,6 +111,8 @@ struct State {
     size_t streamCap = 0;
     size_t tablesBytes = 0;
     size_t codesBytes = 0;
+    size_t tablesCap = 0;
+    size_t codesCap = 0;
     void *hostStream = nullptr;   // gepinnt, Quelle des Uploads
     void *hostTables = nullptr;
     int *hostFlag = nullptr;
@@ -277,35 +281,41 @@ bool devAlloc(CUdeviceptr &p, size_t bytes, const char *what)
     return r == CUDA_SUCCESS || fail(what, r);
 }
 
-// Puffer für die Bildgröße; bleiben stehen, solange die Größe gleich bleibt.
+bool hostAlloc(void *&p, size_t bytes, const char *what)
+{
+    if (p) {
+        gS.d.hostFree(p);
+        p = nullptr;
+    }
+    CUresult r = gS.d.hostAlloc(&p, bytes);
+    return r == CUDA_SUCCESS || fail(what, r);
+}
+
+// Puffer für die Bildgröße. Sie wachsen nur: Bei zwei Größen im Wechsel (Überblendung) kostete
+// das Anlegen sonst jedes Bild ein Vielfaches seiner Rechenzeit.
 bool ensureBuffers(State &s, const NrawGpuStream &f)
 {
-    size_t plane = size_t(f.nprec) * f.compw * sizeof(int32_t);
-    size_t planes = PLANE_SETS * plane;
-    size_t bayer = size_t(f.wf) * f.hf * sizeof(uint16_t);
-    if (planes == s.planesBytes && bayer == s.bayerBytes && plane == s.planeBytes) {
-        return true;
+    s.planeBytes = size_t(f.nprec) * f.compw * sizeof(int32_t);
+    s.planesBytes = PLANE_SETS * s.planeBytes;
+    s.bayerBytes = size_t(f.wf) * f.hf * sizeof(uint16_t);
+
+    if (s.planeBytes > s.planeCap) {
+        s.planeCap = 0;
+        if (!devAlloc(s.dPlanes, s.planesBytes, "cuMemAlloc") || !devAlloc(s.dP, 2 * s.planeBytes, "cuMemAlloc") ||
+            !devAlloc(s.dR, 2 * s.planeBytes, "cuMemAlloc") || !devAlloc(s.dS, 2 * s.planeBytes, "cuMemAlloc")) {
+            return false;
+        }
+        s.planeCap = s.planeBytes;
     }
 
-    s.planesBytes = 0;
-    s.planeBytes = 0;
-    s.bayerBytes = 0;
-    if (!devAlloc(s.dPlanes, planes, "cuMemAlloc") || !devAlloc(s.dP, 2 * plane, "cuMemAlloc") ||
-        !devAlloc(s.dR, 2 * plane, "cuMemAlloc") || !devAlloc(s.dS, 2 * plane, "cuMemAlloc") ||
-        !devAlloc(s.dBayer, bayer, "cuMemAlloc")) {
-        return false;
+    if (s.bayerBytes > s.bayerCap) {
+        s.bayerCap = 0;
+        if (!devAlloc(s.dBayer, s.bayerBytes, "cuMemAlloc") ||
+            !hostAlloc(s.hostBayer, s.bayerBytes, "cuMemAllocHost")) {
+            return false;
+        }
+        s.bayerCap = s.bayerBytes;
     }
-    if (s.hostBayer) {
-        s.d.hostFree(s.hostBayer);
-        s.hostBayer = nullptr;
-    }
-    CUresult r = s.d.hostAlloc(&s.hostBayer, bayer);
-    if (r != CUDA_SUCCESS) {
-        return fail("cuMemAllocHost", r);
-    }
-    s.planesBytes = planes;
-    s.planeBytes = plane;
-    s.bayerBytes = bayer;
     return true;
 }
 
@@ -440,17 +450,7 @@ bool fits(const NrawGpuStream &f)
            f.nprec > 0 && f.size > 0;
 }
 
-bool hostAlloc(void *&p, size_t bytes, const char *what)
-{
-    if (p) {
-        gS.d.hostFree(p);
-        p = nullptr;
-    }
-    CUresult r = gS.d.hostAlloc(&p, bytes);
-    return r == CUDA_SUCCESS || fail(what, r);
-}
-
-// Puffer der Entropie: Strom wächst nur, Tabellen und Zwischenwerte folgen der Precinct-Zahl.
+// Puffer der Entropie: Strom, Tabellen und Zwischenwerte wachsen nur.
 bool ensureEntropy(State &s, const NrawGpuStream &f)
 {
     if (!s.dFlag && (!devAlloc(s.dFlag, sizeof(int), "cuMemAlloc") || !hostAlloc(reinterpret_cast<void *&>(s.hostFlag),
@@ -466,19 +466,24 @@ bool ensureEntropy(State &s, const NrawGpuStream &f)
         s.streamCap = cap;
     }
 
-    size_t tables = size_t(f.nprec) * (sizeof(NrawGpuPrec) + NRAW_GPU_WGT);
-    size_t codes = size_t(f.nprec) * NRAW_GPU_PACKETS * NRAW_GPU_GROUP_STRIDE;
-    if (tables == s.tablesBytes && codes == s.codesBytes) {
-        return true;
+    s.tablesBytes = size_t(f.nprec) * (sizeof(NrawGpuPrec) + NRAW_GPU_WGT);
+    if (s.tablesBytes > s.tablesCap) {
+        s.tablesCap = 0;
+        if (!devAlloc(s.dTables, s.tablesBytes, "cuMemAlloc") ||
+            !hostAlloc(s.hostTables, s.tablesBytes, "cuMemAllocHost")) {
+            return false;
+        }
+        s.tablesCap = s.tablesBytes;
     }
-    s.tablesBytes = 0;
-    s.codesBytes = 0;
-    if (!devAlloc(s.dTables, tables, "cuMemAlloc") || !hostAlloc(s.hostTables, tables, "cuMemAllocHost") ||
-        !devAlloc(s.dCodes, codes, "cuMemAlloc") || !devAlloc(s.dGcli, codes, "cuMemAlloc")) {
-        return false;
+
+    s.codesBytes = size_t(f.nprec) * NRAW_GPU_PACKETS * NRAW_GPU_GROUP_STRIDE;
+    if (s.codesBytes > s.codesCap) {
+        s.codesCap = 0;
+        if (!devAlloc(s.dCodes, s.codesBytes, "cuMemAlloc") || !devAlloc(s.dGcli, s.codesBytes, "cuMemAlloc")) {
+            return false;
+        }
+        s.codesCap = s.codesBytes;
     }
-    s.tablesBytes = tables;
-    s.codesBytes = codes;
     return true;
 }
 

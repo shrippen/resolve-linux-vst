@@ -494,6 +494,39 @@ bool corruptTests(const std::string &dir, const std::vector<int32_t> &lut)
     return ok && back;
 }
 
+// Schnellste Wandzeit der GPU für einen Strom, wenn davor je Durchgang before dekodiert wurde.
+double fastest(const std::vector<uint8_t> &in, const std::vector<uint8_t> &before, const std::vector<int32_t> &lut)
+{
+    double best = 1e9;
+    for (int i = 0; i < RUNS; i++) {
+        sizeOf(before);
+        run(before, lut, NrawBackend::Gpu);
+        sizeOf(in);
+        std::vector<uint16_t> out(gWidth * gHeight, 0);
+        auto t0 = std::chrono::steady_clock::now();
+        decodeNraw(in.data(), in.size(), NrawCurve{lut.data(), lut.size()}, out.data(), out.size());
+        best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    return best;
+}
+
+// Zwei Bildgrößen im Wechsel (Überblendung von 4K nach 8K): die Puffer bleiben stehen, ein Bild
+// dauert nicht länger als ohne Wechsel.
+bool mixedSizes(const std::string &dir, const std::vector<int32_t> &lut)
+{
+    std::vector<uint8_t> small, large;
+    if (!load(dir + "/iso800.in", small) || !load(dir + "/8k.in", large)) {
+        return false;
+    }
+
+    constexpr double MAX_SLOWDOWN = 2.0;
+    const double alone = fastest(small, small, lut);
+    const double mixed = fastest(small, large, lut);
+    const bool ok = mixed < MAX_SLOWDOWN * alone;
+    printf("%s  4K im Wechsel mit 8K: %.1f ms, allein %.1f ms\n", ok ? "ok   " : "FEHLER", mixed, alone);
+    return ok;
+}
+
 } // namespace
 
 int main()
@@ -529,6 +562,9 @@ int main()
     }
 
     NrawGpuTimes t{};
+    if (nrawGpuTimes(&t) && !mixedSizes(dir, lut)) {
+        bad = SIZE_MAX;
+    }
     if (nrawGpuTimes(&t) && !corruptTests(dir, lut)) {
         bad = SIZE_MAX;
     }
