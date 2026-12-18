@@ -1,22 +1,13 @@
 // Entscheidung im N-RAW-Hook: wann RED dekodiert, wann ein Prüfbild fällig ist.
 #include <cstdio>
 
+#include "expect.h"
 #include "nraw_decision.h"
 
 namespace {
 
 constexpr size_t FOUR_K_BYTES = size_t(4140) * 2330 * 2;
 constexpr size_t EIGHT_K_BYTES = size_t(8268) * 4652 * 2;
-
-int gFailures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FEHLER", what);
-    if (!ok) {
-        ++gFailures;
-    }
-}
 
 } // namespace
 
@@ -42,5 +33,5 @@ int main()
 
     expect(!nrawVerifyDue(499) && nrawVerifyDue(500) && nrawVerifyDue(1000), "jedes 500. prüft");
     expect(!nrawVerifyDue(501), "Bild 501 nicht");
-    return gFailures == 0 ? 0 : 1;
+    return failures == 0 ? 0 : 1;
 }

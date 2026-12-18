@@ -1,17 +1,10 @@
 // Test der Regeln der VRAM-Reserve (src/vram_rule.h). Läuft ohne Resolve und ohne CUDA (make test).
 #include "../src/vram_rule.h"
+#include "expect.h"
 
 #include <cstring>
 
 namespace {
-
-int failures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s  %s\n", ok ? "ok   " : "FEHLER", what);
-    failures += !ok;
-}
 
 constexpr size_t kWanted = 100 * kMiB;
 constexpr size_t kNeeded = 4000 * kMiB;
