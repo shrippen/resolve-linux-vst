@@ -96,6 +96,7 @@ struct VstParameterProperties {
     char categoryLabel[24];
     char future[16];
 };
+// Alle Flags der öffentlichen VST2-Schnittstelle, auch die ungenutzten.
 enum {
     kVstParameterIsSwitch = 1 << 0, kVstParameterUsesIntegerMinMax = 1 << 1,
     kVstParameterUsesFloatStep = 1 << 2, kVstParameterUsesIntStep = 1 << 3,

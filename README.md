@@ -253,6 +253,7 @@ NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
 | Variable | Meaning |
 |---|---|
 | `RESOLVE_BIN` | Resolve executable (default `/opt/resolve/bin/resolve`) |
+| `RESOLVE_FX_CONFIG` | Resolve's plug-in list `FXConfiguration.xml` (default `~/.local/share/DaVinciResolve/configs/Fairlight/Effects/FXConfiguration.xml`) |
 | `VST_PATH`, `VST3_PATH` | Plug-in search paths, separated by `:` |
 | `RESOLVE_LINUX_VST_LINKS` | Link folder for Resolve (default `~/.local/share/resolve-linux-vst/vst`); must be empty or made by the launcher, which rebuilds it when the plug-ins change |
 | `RESOLVE_LINUX_VST_LIB` | Path of another `libresolve-linux-vst.so` for the launcher to load (default: the installed or built one); the AAC decoder, the CUDA library and `libresolve-linux-vst-vram.so` are looked up next to it |

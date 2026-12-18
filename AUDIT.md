@@ -83,6 +83,7 @@ Behoben: #94
 Wer die Ausgabe der Tests ändert, muss alle Kopien finden. Vorschlag: `tempBase` in eine gemeinsame Datei in `tests/`, die drei Tests auf `expect.h`. Aufwand klein. Risiko keines. Beleg: `tests/vram-rule-test.cpp:10`, `tests/nraw-curves-test.cpp:10`, `tests/nraw-decision-test.cpp:13`, `tests/plugin-conf-test.cpp:24`, `tests/wine-hold-test.cpp:26`.
 
 ### 9. Beschreibungen hinken nach, kleine Reste liegen herum (offen aus dem letzten Audit, Fund 5, ergänzt)
+Behoben: #95
 - `ARCHITECTURE.md` und `wine_reg.h` sagen weiter, `wine_reg` lese, schreibe und lösche nur den DPI-Wert. Seit #69 startet die Datei auch ein kleines Wine-Programm.
 - `RESOLVE_FX_CONFIG` stellt den Ort von Resolves Plugin-Liste um und fehlt weiter in der README. `REVIEW.md` zählt das als Fehler.
 - Neu: Die Liste der Tests in `ARCHITECTURE.md` nennt den Test der VRAM-Bibliothek mit nachgebauter CUDA-Bibliothek (`vram-hook-test.sh`) nicht, obwohl `make test` ihn ausführt.
