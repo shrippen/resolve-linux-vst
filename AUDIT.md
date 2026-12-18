@@ -1,7 +1,7 @@
 # Code-Audit resolve-linux-vst, 18.12.2026, Stand 7f64258
 
 ## Urteil
-Das Repo ist weiter gut wartbar. Seit dem letzten Audit kamen drei größere Teile dazu: Ton aus MKV und WebM, AAC beim Rendern und die Bibliothek, die auf der Grafikkarte Platz für klecks-key und für Resolves Encoder freihält. Das sind 27 Quelldateien mehr. Alle drei stehen in `ARCHITECTURE.md`, halten die Schichten ein und haben Tests für ihre Regeln. Die Bestandsliste ist nicht gewachsen, keine Funktion ist länger geworden. Schlechter ist ein Punkt: Die neuen Teile haben kleine Hilfen ein zweites oder drittes Mal gebaut. Dazu gehören das Ablegen der Spurbeschreibung für FFmpeg, der Zugriff auf FFmpegs Felder und die Liste der Funktionen, die in Resolve ersetzt werden. Seit dem letzten Audit wurde kein Fund behoben, die vier offenen stehen unten wieder.
+Das Repo ist weiter gut wartbar. Seit dem letzten Audit kamen drei größere Teile dazu: Ton aus MKV und WebM, AAC beim Rendern und die Bibliothek, die auf der Grafikkarte Platz für klecks-key und für Resolves Encoder freihält. Das sind 28 Quelldateien mehr. Alle drei stehen in `ARCHITECTURE.md`, halten die Schichten ein und haben Tests für ihre Regeln. Die Bestandsliste ist nicht gewachsen, keine Funktion ist länger geworden. Schlechter ist ein Punkt: Die neuen Teile haben kleine Hilfen ein zweites oder drittes Mal gebaut. Dazu gehören das Ablegen der Spurbeschreibung für FFmpeg, der Zugriff auf FFmpegs Felder und die Liste der Funktionen, die in Resolve ersetzt werden. Seit dem letzten Audit wurde kein Fund behoben, die vier offenen stehen unten wieder.
 
 ## Kennzahlen
 | | letztes Audit | jetzt |
@@ -27,7 +27,7 @@ Wer eine weitere Funktion austauscht, etwa `readdir64`, muss das Prüfwerkzeug v
 ### 2. Der Zugriff auf Resolves FFmpeg ist dreimal gebaut
 FFmpeg ist die Bibliothek, mit der Resolve Ton liest und schreibt. Die Bibliothek greift ohne FFmpegs eigene Dateien auf deren Daten zu, über feste Abstände, die einmal in `ffmpeg60.h` stehen. Um diese Abstände herum ist aber vieles mehrfach da:
 
-- **Feldzugriff:** Die kleine Hilfe `field`, die einen Wert an einem Abstand liest, steht wortgleich in drei Dateien. `aac_mov.cpp` rechnet dasselbe noch von Hand.
+- **Feldzugriff:** Die kleine Hilfe `field`, die einen Wert an einem Abstand liest, steht gleich gebaut in drei Dateien. `aac_mov.cpp` rechnet dasselbe noch von Hand.
 - **Spurbeschreibung ablegen:** FFmpeg-Speicher holen, die Beschreibung hineinkopieren, Länge eintragen. Das stand beim letzten Audit zweimal da und steht jetzt dreimal, der MKV-Teil kam dazu.
 - **Nummern der Tonformate:** `sound_rule.h` schreibt FFmpegs Nummern für Sample-Formate (Zeile 60 bis 74) als nackte Zahlen. Eine davon (8 = Gleitkomma getrennt je Kanal) steht schon als Konstante in `ffmpeg60.h`. Laut `ARCHITECTURE.md` stehen alle von FFmpeg 6.0 abhängigen Nummern in `ffmpeg60.h`.
 - **Kennung „aac “:** Sie steht zweimal, in `sound_rule.h` und in `aac_export.cpp`.
@@ -66,7 +66,7 @@ Für AAC beim Rendern kam `replaceImport` in `patch.cpp` dazu. Die Funktion such
 Ändert Resolve die Art, wie es Funktionen einbindet, sind zwei Suchen anzupassen. Der nächste größere Teil mit Mustern bringt `sites.cpp` an die Grenze. Vorschlag: Das Lesen von Programmdateien (`ElfFile`, `runningImage`, `loadedImage`) kommt in eine eigene Datei unter `sites`. `replaceImport` sucht den Eintrag über diese Datei und schreibt dann nur noch. Aufwand mittel. Risiko gering, `sites-test`, `patch-test` und `aac-export-test` decken beide Wege ab. Beleg: `src/patch.cpp:284`, `src/patch.cpp:315`, `src/sites.cpp:173`, `src/sites.cpp:199`, `src/sites.cpp:305`, `src/vram_reserve.cpp:444`, `src/vram_encoder.cpp:136`.
 
 ### 7. Zwei Bibliotheken werden am gemeinsamen Bauschema vorbei gebaut
-Das `Makefile` hat ein Schema: Jedes Programm wird aus Einzelteilen gebaut, und der Compiler merkt sich selbst, welche Dateien eingebunden sind. Die VRAM-Bibliothek und die CUDA-Bibliothek gehen daran vorbei. Ihre Linker-Einstellungen sind dreimal von Hand abgeschrieben. Bei der VRAM-Bibliothek sind die eingebundenen Dateien von Hand aufgezählt, die Liste stimmt heute. `tests/vram-hook-test.sh` baut die Testprogramme noch einmal mit eigenen Befehlen.
+Das `Makefile` hat ein Schema: Jedes Programm wird aus Einzelteilen gebaut, und der Compiler merkt sich selbst, welche Dateien eingebunden sind. Die VRAM-Bibliothek und die CUDA-Bibliothek gehen daran vorbei; ihre Linker-Einstellungen sind dreimal von Hand abgeschrieben. Nur bei der VRAM-Bibliothek sind die eingebundenen Dateien von Hand aufgezählt, die Liste stimmt heute. `tests/vram-hook-test.sh` baut die Testprogramme noch einmal mit eigenen Befehlen.
 
 Bindet `vram_reserve.cpp` künftig eine neue Datei ein, ohne dass jemand sie in `Makefile:108` einträgt, baut `make` nach deren Änderung nicht neu. Der Test läuft dann gegen eine veraltete Bibliothek. Eine neue Linker-Einstellung muss an drei Stellen stehen. Vorschlag: Die VRAM-Bibliothek kommt in das Schema (`PROGRAM`, mit eigener Exportliste), die gemeinsamen Linker-Einstellungen in eine Variable. Aufwand klein. Risiko gering, `make test` baut und prüft sie. Beleg: `Makefile:7`, `Makefile:89`, `Makefile:107`, `Makefile:108`, `Makefile:110`, `tests/vram-hook-test.sh:13`.
 
@@ -81,7 +81,7 @@ Wer die Ausgabe der Tests ändert, muss alle Kopien finden. Vorschlag: `tempBase
 - Neu: Die Liste der Tests in `ARCHITECTURE.md` nennt den Test der VRAM-Bibliothek mit nachgebauter CUDA-Bibliothek (`vram-hook-test.sh`) nicht, obwohl `make test` ihn ausführt.
 - Zwei Namen im Programm für die Grafikkarte benutzt niemand: `KINDS` und `F_LAYOUT`. Ebenso zwei Zahlen der VST2-Schnittstelle, `kVstParameterUsesFloatStep` und `kVstParameterSupportsDisplayIndex`.
 
-Wer den Beschreibungen glaubt, sucht an der falschen Stelle oder übersieht einen Test. Vorschlag: die Sätze ergänzen, die Variable beschreiben, die Reste entfernen. Aufwand klein. Risiko keines. Beleg: `ARCHITECTURE.md:26`, `ARCHITECTURE.md:47`, `src/wine_reg.h:1`, `resolve-linux-vst:205`, `Makefile:180`, `src/nraw_cuda_entropy.cuh:35`, `src/nraw_cuda_entropy.cuh:42`, `src/vst2.h:101`, `src/vst2.h:102`.
+Wer den Beschreibungen glaubt, sucht an der falschen Stelle oder übersieht einen Test. Vorschlag: die Sätze ergänzen, die Variable beschreiben, die Reste entfernen. Aufwand klein. Risiko keines. Beleg: `ARCHITECTURE.md:26`, `ARCHITECTURE.md:47`, `src/wine_reg.h:1`, `resolve-linux-vst:205`, `Makefile:150`, `src/nraw_cuda_entropy.cuh:33`, `src/nraw_cuda_entropy.cuh:40`, `src/vst2.h:101`, `src/vst2.h:102`.
 
 ## Seit dem letzten Audit
 Seit dem Audit vom 15.12.2026 (Bericht in 0d6ca70) sind gemergt: #76 (Resolve 21.2.2 als getestet), #81 (Platz für klecks-key auf der Grafikkarte), #82 (N-RAW in 8K), #83 (Ton aus MKV, WebM und MP4), #84 (AAC beim Rendern) sowie #85 und #86 (Platz für Resolves Encoder). Keiner davon behebt einen Fund. Kein Fund ist als abgelehnt vermerkt. Der Stand ist am Code geprüft.
