@@ -8,6 +8,7 @@
 #include "vram_encoder.h"
 
 #include "patch.h"
+#include "sites.h"
 #include "vram_rule.h"
 
 #include <atomic>
@@ -133,5 +134,5 @@ bool watchEncoder(void (*need)(size_t), void (*done)(size_t), GiveMemory give)
     gNeed = need;
     gDone = done;
     gGive = give;
-    return replaceImport("dlsym", reinterpret_cast<void *>(&findSymbol));
+    return replaceImport(kImpDlsym, reinterpret_cast<void *>(&findSymbol));
 }

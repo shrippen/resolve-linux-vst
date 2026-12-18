@@ -187,22 +187,26 @@ int main(int argc, char **argv)
         {"/libs/libavformat.so.60", "avcodec_find_decoder", kAvcodecVersion, "AAC import"},
         {"/libs/libavformat.so.60", "av_parser_init", kAvcodecVersion, "AAC import"},
         {"/bin/resolve", "avformat_write_header", kAvformatVersion, "AAC render"},
-        // Das eingebaute Export-Plugin (aac_export.cpp).
-        {"/bin/resolve", "opendir", kGlibcBase, "AAC encoder"},
-        {"/bin/resolve", "readdir", kGlibcBase, "AAC encoder"},
-        {"/bin/resolve", "__xstat", kGlibcBase, "AAC encoder"},
-        {"/bin/resolve", "dlopen", kGlibcBase, "AAC encoder"},
-        // GPU-Speicher (vram_reserve.cpp, dieselben wie in src/vram.map).
-        {"/bin/resolve", "cudaMalloc", kCudaRuntime, "room on the graphics card"},
-        {"/bin/resolve", "cudaMallocArray", kCudaRuntime, "room on the graphics card"},
-        {"/bin/resolve", "cudaMalloc3DArray", kCudaRuntime, "room on the graphics card"},
-        {"/bin/resolve", "dlsym", kGlibcBase, "room for the render encoder"},
     };
     for (const auto &i : imports) {
         ElfFile elf((dir + i.file).c_str());
         report(elf.imports(i.name, i.version), "%s%s imports %s@%s (%s)", dir.c_str(), i.file, i.name, i.version,
                i.purpose);
     }
+
+    // Das eingebaute Export-Plugin (aac_export.cpp), der Platz fuer den Encoder (vram_encoder.cpp) und
+    // der GPU-Speicher (vram_reserve.cpp): die Namen kommen aus sites.h.
+    ElfFile resolve((dir + "/bin/resolve").c_str());
+    for (const char *name : kAacImports) {
+        report(resolve.imports(name, kGlibcBase), "%s/bin/resolve imports %s@%s (AAC encoder)", dir.c_str(), name,
+               kGlibcBase);
+    }
+    for (const char *name : kVramFunctions) {
+        report(resolve.imports(name, kCudaRuntime), "%s/bin/resolve imports %s@%s (room on the graphics card)",
+               dir.c_str(), name, kCudaRuntime);
+    }
+    report(resolve.imports(kImpDlsym, kGlibcBase), "%s/bin/resolve imports %s@%s (room for the render encoder)",
+           dir.c_str(), kImpDlsym, kGlibcBase);
 
     // Qts Filter beim Ziehen (drag.cpp): das xcb-Plugin ruft ihn über die PLT.
     const char *qpa = "/libs/libQt5XcbQpa.so.5";

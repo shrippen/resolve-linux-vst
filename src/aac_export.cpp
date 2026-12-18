@@ -28,6 +28,7 @@
 #include "dvcp.h"
 #include "log.h"
 #include "patch.h"
+#include "sites.h"
 #include "process.h"
 
 namespace {
@@ -392,10 +393,10 @@ __attribute__((constructor)) void offerExport()
     if (!isResolveMain() || switchedOff("RESOLVE_LINUX_VST_AAC")) {
         return;
     }
-    const bool ok = replaceImport("dlopen", reinterpret_cast<void *>(&openLibrary))
-                    && replaceImport("__xstat", reinterpret_cast<void *>(&statFile))
-                    && replaceImport("readdir", reinterpret_cast<void *>(&readDir))
-                    && replaceImport("opendir", reinterpret_cast<void *>(&openDir));
+    const bool ok = replaceImport(kImpDlopen, reinterpret_cast<void *>(&openLibrary))
+                    && replaceImport(kImpStat, reinterpret_cast<void *>(&statFile))
+                    && replaceImport(kImpReaddir, reinterpret_cast<void *>(&readDir))
+                    && replaceImport(kImpOpendir, reinterpret_cast<void *>(&openDir));
     if (!ok) {
         logMessage("AAC-Export: Resolve bindet die Dateifunktionen anders ein, kein AAC beim Rendern");
     }
