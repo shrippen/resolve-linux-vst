@@ -218,6 +218,8 @@
         </ul></div>
         <div class="release-group" data-kind="fixed"><h3><span lang="en">Fixed</span><span lang="de">Behoben</span></h3><ul>
           <li><span lang="en">AC-3 in MKV was played 1.6 times too loud and distorted; tracks that start before 0 lost their first half second; AAC 5.1 in MP4 and MOV had its channels swapped; after a jump, the start of AAC in MP4 was cut off.</span><span lang="de">AC-3 in MKV klang 1,6-mal zu laut und verzerrt; Spuren, die vor 0 beginnen, verloren ihre erste halbe Sekunde; bei AAC 5.1 in MP4 und MOV waren Kanäle vertauscht; nach einem Sprung fehlte bei AAC in MP4 der Anfang.</span></li>
+          <li><span lang="en">Plug-ins' Wine scaling: <code>wine-dpi-restore</code> skipped a last line without line end and kept damaged lines, so "not reset" came at every start.</span><span lang="de">Wine-Skalierung der Plugins: <code>wine-dpi-restore</code> übersprang eine letzte Zeile ohne Zeilenende und behielt beschädigte Zeilen, „not reset“ kam darum bei jedem Start.</span></li>
+          <li><span lang="en">Building from source: <code>make LDFLAGS=…</code> dropped the main library's export list.</span><span lang="de">Bauen aus dem Quelltext: <code>make LDFLAGS=…</code> verwarf die Exportliste der Hauptbibliothek.</span></li>
         </ul></div>
         <div class="release-group" data-kind="note"><h3><span lang="en">Note</span><span lang="de">Hinweis</span></h3><ul>
           <li><span lang="en">The room on the card needs klecks-key's current version; an older service does not leave the card when asked, everything else works.</span><span lang="de">Der Platz auf der Karte braucht die aktuelle Fassung von klecks-key; ein älterer Dienst räumt die Karte nicht, wenn er gefragt wird, alles andere geht.</span></li>

@@ -20,6 +20,8 @@ Resolve shares the graphics card: renders with the NVIDIA encoder and the Corrid
 
 #### Fixed
 - AC-3 in MKV was played 1.6 times too loud and distorted; tracks that start before 0 lost their first half second; AAC 5.1 in MP4 and MOV had its channels swapped; after a jump, the start of AAC in MP4 was cut off.
+- Plug-ins' Wine scaling: `wine-dpi-restore` skipped a last line without line end and kept damaged lines, so "not reset" came at every start.
+- Building from source: `make LDFLAGS=…` dropped the main library's export list.
 
 #### Note
 - The room on the card needs klecks-key's current version; an older service does not leave the card when asked, everything else works.
@@ -43,6 +45,8 @@ Resolve teilt die Grafikkarte: Renders mit dem NVIDIA-Encoder und das Keying-Plu
 
 #### Behoben
 - AC-3 in MKV klang 1,6-mal zu laut und verzerrt; Spuren, die vor 0 beginnen, verloren ihre erste halbe Sekunde; bei AAC 5.1 in MP4 und MOV waren Kanäle vertauscht; nach einem Sprung fehlte bei AAC in MP4 der Anfang.
+- Wine-Skalierung der Plugins: `wine-dpi-restore` übersprang eine letzte Zeile ohne Zeilenende und behielt beschädigte Zeilen, „not reset“ kam darum bei jedem Start.
+- Bauen aus dem Quelltext: `make LDFLAGS=…` verwarf die Exportliste der Hauptbibliothek.
 
 #### Hinweis
 - Der Platz auf der Karte braucht die aktuelle Fassung von klecks-key; ein älterer Dienst räumt die Karte nicht, wenn er gefragt wird, alles andere geht.
