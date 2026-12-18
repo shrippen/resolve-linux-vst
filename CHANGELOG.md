@@ -3,6 +3,54 @@
 The release notes of resolve-linux-vst, newest first. Each section is the text of the release on
 Gitea and GitHub and of its entry in `#changes` on the landing page (`docs/index.html`).
 
+## [2.1.0] — 2026-12-18
+
+### English
+
+Resolve shares the graphics card: renders with the NVIDIA encoder and the CorridorKey keying plug-in find room on a full card. Also 8K N-RAW decoding, AAC for renders and sound from more formats.
+
+#### New
+- **Room on the graphics card.** Resolve keeps all GPU memory it once used. While the keying service [klecks-key](https://github.com/shrippen/Klecks-Key) runs, Resolve now gives back what the service needs, so CorridorKey no longer refuses frames on a full card. The first frame after a start may still be refused a few times.
+- **Renders on a full card.** H.264 and H.265 NVIDIA renders stopped with "Cannot find appropriate codec for encoding the video frame" or "Failed to encode the video frame". A sixteenth of the card (1.5 GB of 24) is now kept for the encoder; klecks-key's idle model leaves the card when that is not enough. Measured: with 12 GB taken by other programs, 0 of 24 renders stopped instead of 7. `RESOLVE_LINUX_VST_VRAM=0` switches both off.
+- **AAC for renders.** MP4 and QuickTime list AAC as audio codec, without an extra plug-in. `RESOLVE_LINUX_VST_AAC=0` switches it off.
+
+#### Improved
+- **8K N-RAW** (8268×4652) is decoded by resolve-linux-vst too, on the card in about 24 ms per frame; until now it always went to RED's slower decoder. The first three frames of each size are still compared with RED's.
+- **Sound from more formats.** MKV and WebM clips with AAC, Opus, E-AC-3, DTS, MP2 or ALAC, and AC-3 or E-AC-3 in MP4 and MOV, had no sound. They play now.
+
+#### Fixed
+- AC-3 in MKV was played 1.6 times too loud and distorted; tracks that start before 0 lost their first half second; AAC 5.1 in MP4 and MOV had its channels swapped; after a jump, the start of AAC in MP4 was cut off.
+
+#### Note
+- The room on the card needs klecks-key's current version; an older service does not leave the card when asked, everything else works.
+- With the encoder's room, Resolve has 1.5 GB less on the card also when it is not rendering.
+- Keying continuously while an 8K render runs can still stop a render now and then (1 in 8 in our tests).
+
+All changes: https://github.com/shrippen/resolve-linux-vst/compare/v2.0.1...v2.1.0
+
+### Deutsch
+
+Resolve teilt die Grafikkarte: Renders mit dem NVIDIA-Encoder und das Keying-Plugin CorridorKey finden Platz auf einer vollen Karte. Dazu 8K-N-RAW, AAC für Renders und Ton aus mehr Formaten.
+
+#### Neu
+- **Platz auf der Grafikkarte.** Resolve behält allen Grafikspeicher, den es einmal benutzt hat. Läuft der Keying-Dienst [klecks-key](https://github.com/shrippen/Klecks-Key), gibt Resolve jetzt her, was der Dienst braucht; CorridorKey lehnt auf voller Karte keine Bilder mehr ab. Das erste Bild nach dem Start kann noch einige Male abgelehnt werden.
+- **Renders auf voller Karte.** Renders mit H.264 und H.265 NVIDIA brachen mit „Cannot find appropriate codec for encoding the video frame“ oder „Failed to encode the video frame“ ab. Jetzt bleibt ein Sechzehntel der Karte (1,5 von 24 GB) für den Encoder frei; reicht das nicht, räumt klecks-key sein ruhendes Modell von der Karte. Gemessen: Mit 12 GB durch andere Programme brachen 0 von 24 Renders ab statt 7. `RESOLVE_LINUX_VST_VRAM=0` schaltet beides ab.
+- **AAC für Renders.** MP4 und QuickTime bieten AAC als Audio-Codec an, ohne zusätzliches Plugin. `RESOLVE_LINUX_VST_AAC=0` schaltet es ab.
+
+#### Verbessert
+- **8K-N-RAW** (8268×4652) dekodiert jetzt auch resolve-linux-vst, auf der Karte in rund 24 ms je Bild; bisher ging es immer an REDs langsameren Decoder. Die ersten drei Bilder jeder Größe werden weiter mit RED verglichen.
+- **Ton aus mehr Formaten.** MKV- und WebM-Clips mit AAC, Opus, E-AC-3, DTS, MP2 oder ALAC sowie AC-3 und E-AC-3 in MP4 und MOV blieben stumm. Sie spielen jetzt.
+
+#### Behoben
+- AC-3 in MKV klang 1,6-mal zu laut und verzerrt; Spuren, die vor 0 beginnen, verloren ihre erste halbe Sekunde; bei AAC 5.1 in MP4 und MOV waren Kanäle vertauscht; nach einem Sprung fehlte bei AAC in MP4 der Anfang.
+
+#### Hinweis
+- Der Platz auf der Karte braucht die aktuelle Fassung von klecks-key; ein älterer Dienst räumt die Karte nicht, wenn er gefragt wird, alles andere geht.
+- Durch den Platz für den Encoder hat Resolve 1,5 GB weniger auf der Karte, auch wenn es nicht rendert.
+- Wird während eines 8K-Renders ununterbrochen gekeyt, kann ein Render noch vereinzelt abbrechen (1 von 8 in unseren Tests).
+
+Alle Änderungen: https://github.com/shrippen/resolve-linux-vst/compare/v2.0.1...v2.1.0
+
 ## [2.0.1] — 2026-12-15
 
 ### English
