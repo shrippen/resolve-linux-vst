@@ -5,7 +5,8 @@
 //
 //   build/wine-dpi-restore <Datei mit den Vorwerten>
 //
-// Zeilen, die zurückgesetzt wurden oder deren Prefix es nicht mehr gibt, entfallen; die Datei
+// Zeilen, die zurückgesetzt wurden, deren Prefix es nicht mehr gibt oder die beschädigt sind
+// (ohne Meldung), entfallen; die Datei
 // verschwindet, wenn nichts bleibt. Gescheiterte Zeilen bleiben für den nächsten Lauf.
 // Exit-Code 1, wenn Zeilen geblieben sind.
 #include "../src/log.h"

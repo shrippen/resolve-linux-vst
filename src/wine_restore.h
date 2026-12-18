@@ -99,24 +99,23 @@ inline std::vector<RestoreEntry> parseRestoreFile(const std::string &content)
     return entries;
 }
 
-// Gemerkter Vorwert des Prefix in der Datei, sonst kNoRestoreEntry. Eine beschädigte Zeile
-// zählt nicht; *unreadable sagt, dass es nur eine solche gab.
+// Gemerkter Vorwert des Prefix in der Datei, sonst kNoRestoreEntry: der erste gültige Eintrag,
+// er ist der Wert vor Resolve. Eine beschädigte Zeile zählt nicht; *unreadable sagt, dass es
+// nur solche gab.
 inline int findRestoreDpi(const std::string &content, const std::string &prefix, bool *unreadable)
 {
     *unreadable = false;
-    int found = kNoRestoreEntry;
     for (const RestoreEntry &entry : parseRestoreFile(content)) {
         if (entry.prefix != prefix) {
             continue;
         }
         if (entry.valid) {
-            found = entry.dpi;
             *unreadable = false;
-            continue;
+            return entry.dpi;
         }
-        *unreadable = found == kNoRestoreEntry;
+        *unreadable = true;
     }
-    return found;
+    return kNoRestoreEntry;
 }
 
 // Setzt jeden gültigen Eintrag zurück und liefert die Zeilen, die stehen bleiben (mit

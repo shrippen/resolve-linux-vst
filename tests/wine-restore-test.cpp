@@ -49,6 +49,7 @@ void testFind()
     expect(findRestoreDpi("/b\t96\n", "/a", &bad) == kNoRestoreEntry && !bad, "kein Eintrag");
     expect(findRestoreDpi("/a\tabc\n", "/a", &bad) == kNoRestoreEntry && bad, "unlesbar: gilt als kein Eintrag");
     expect(findRestoreDpi("/a\t\n", "/a", &bad) == kNoRestoreEntry && bad, "leerer Wert: gilt als kein Eintrag");
+    expect(findRestoreDpi("/a\t96\n/a\t144\n", "/a", &bad) == 96 && !bad, "zwei Einträge: der ältere gilt, er ist der Wert vor Resolve");
     expect(findRestoreDpi("/a\tabc\n/a\t144\n", "/a", &bad) == 144 && !bad, "spätere gültige Zeile zählt");
 }
 
