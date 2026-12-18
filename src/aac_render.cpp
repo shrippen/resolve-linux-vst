@@ -20,12 +20,6 @@
 
 namespace {
 
-template <typename T>
-T &field(void *base, size_t offset)
-{
-    return *reinterpret_cast<T *>(static_cast<uint8_t *>(base) + offset);
-}
-
 void addAacConfig(void *format)
 {
     const unsigned n = field<unsigned>(format, kFormatNbStreams);
@@ -48,12 +42,8 @@ void addAacConfig(void *format)
         }
         using Alloc = void *(*)(size_t);
         static auto avMallocz = reinterpret_cast<Alloc>(dlsym(RTLD_DEFAULT, "av_mallocz"));
-        void *p = avMallocz ? avMallocz(sizeof asc + kInputPadding) : nullptr;
-        if (!p)
+        if (!storeExtradata(par, kParExtradata, kParExtradataSize, avMallocz, asc, sizeof asc))
             continue;
-        memcpy(p, asc, sizeof asc);
-        field<void *>(par, kParExtradata) = p;
-        field<int>(par, kParExtradataSize) = sizeof asc;
         field<int>(par, kParProfile) = kProfileAacLow;
         logMessage("AAC: Spur %u ohne AudioSpecificConfig, ergänzt: %02x%02x (AAC-LC, %d Hz, %d Kanäle)", i, asc[0],
                    asc[1], rate, channels);

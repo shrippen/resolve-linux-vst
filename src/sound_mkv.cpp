@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "log.h"
 #include "patch.h"
@@ -263,12 +264,6 @@ const SoundFormat *ownFormat(const Track *track)
     return track ? soundFormat(track->codecId.data(), track->codecId.size()) : nullptr;
 }
 
-template <typename T>
-T &field(void *object, size_t offset)
-{
-    return *reinterpret_cast<T *>(static_cast<uint8_t *>(object) + offset);
-}
-
 // Resolves FFmpeg, soweit der Probelauf es braucht.
 struct Ffmpeg {
     const void *(*findDecoder)(int);
@@ -341,13 +336,11 @@ struct Probe {
         const ByteVector &data = track.codecPrivate;
         if (data.end > data.begin) {
             const size_t size = extradataSize(format.codec, data.end - data.begin);
-            auto *copy = static_cast<uint8_t *>(ff.mallocz(size + kInputPadding));
-            if (!copy) {
+            std::vector<uint8_t> extra(size);
+            writeExtradata(format.codec, data.begin, data.end - data.begin, extra.data());
+            if (!storeExtradata(context, kContextExtradata, kContextExtradataSize, ff.mallocz, extra.data(), size)) {
                 return false;
             }
-            writeExtradata(format.codec, data.begin, data.end - data.begin, copy);
-            field<void *>(context, kContextExtradata) = copy; // gehört jetzt dem Kontext
-            field<int>(context, kContextExtradataSize) = int(size);
         }
         return ff.open(context, decoder, nullptr) >= 0;
     }

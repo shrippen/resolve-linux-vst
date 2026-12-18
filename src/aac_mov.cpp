@@ -228,11 +228,8 @@ int wrappedMain(int argc, char **argv, char **env)
 // Vorlauf nicht verwerfen.
 void resolveVstAacPrepare(void *decoder, void *context, int codec)
 {
-    auto *ctx = static_cast<uint8_t *>(context);
-    *reinterpret_cast<int *>(ctx + kContextFlags2) |= kFlag2SkipManual;
-    void *&extradata = *reinterpret_cast<void **>(ctx + kContextExtradata);
-    int &extradataSize = *reinterpret_cast<int *>(ctx + kContextExtradataSize);
-    if (extradata)
+    field<int>(context, kContextFlags2) |= kFlag2SkipManual;
+    if (field<void *>(context, kContextExtradata))
         return;
 
     void *source = *reinterpret_cast<void **>(static_cast<uint8_t *>(decoder) + 8);
@@ -260,18 +257,13 @@ void resolveVstAacPrepare(void *decoder, void *context, int codec)
         using SetInt = int (*)(void *, const char *, int64_t, int);
         static auto avOptSetInt = reinterpret_cast<SetInt>(dlsym(RTLD_DEFAULT, "av_opt_set_int"));
         if (avOptSetInt) {
-            avOptSetInt(ctx, "channel_order", kChannelOrderCoded, kOptSearchChildren);
+            avOptSetInt(context, "channel_order", kChannelOrderCoded, kOptSearchChildren);
         }
     }
     if (found) {
         using Alloc = void *(*)(size_t);
         static auto avMallocz = reinterpret_cast<Alloc>(dlsym(RTLD_DEFAULT, "av_mallocz"));
-        if (avMallocz)
-            if (void *p = avMallocz(ascLen + kInputPadding)) {
-                memcpy(p, asc, ascLen);
-                extradata = p;
-                extradataSize = int(ascLen);
-            }
+        storeExtradata(context, kContextExtradata, kContextExtradataSize, avMallocz, asc, ascLen);
         std::call_once(logged, [&] {
             logMessage("AAC: Zusatzdaten %s (Spurdaten %s, Objekttyp %#x)", hex(asc, ascLen).c_str(),
                        hex(data.begin, n).c_str(), objectType);
