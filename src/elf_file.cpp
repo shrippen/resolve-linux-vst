@@ -1,4 +1,4 @@
-// Programmdateien lesen (siehe elf.h).
+// Programmdateien lesen (siehe elf_file.h).
 
 #include "elf_file.h"
 
