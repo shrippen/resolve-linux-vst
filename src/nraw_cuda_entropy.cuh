@@ -36,7 +36,6 @@ constexpr unsigned RAW_FLAG = 0x80;
 // Bits des Prüfworts.
 enum Flag : int {
     F_EXTENT = 1,   // Paketkopf: Raw-Modus oder Länge außerhalb des Precincts
-    F_LAYOUT = 2,   // Aufbau passt nicht zu den Tabellen (frei gehalten: Bit 2 der Reihe)
     F_CODES = 4,    // zu wenige Codes im Zählteil
     F_CNT_REST = 8, // Rest des Zählteils nicht 0..7 Bit
     F_GCLI = 16,    // GCLI über 18

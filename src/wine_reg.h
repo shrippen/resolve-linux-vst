@@ -1,6 +1,7 @@
 // Wine-Aufruf der Wine-DPI: liest, schreibt und löscht LogPixels in der Registry eines Prefix
-// über `wine reg` und startet ein kleines Wine-Programm (fixWineBaseDpi). Kennt weder Resolve noch die Entscheidung, welchen Wert ein Plugin bekommt
-// (wine_dpi.cpp); darum baut wine-dpi-restore nur diese Datei ein.
+// über `wine reg` und startet ein kleines Wine-Programm (fixWineBaseDpi). Kennt weder Resolve
+// noch die Entscheidung, welchen Wert ein Plugin bekommt (wine_dpi.cpp); darum baut
+// wine-dpi-restore nur diese Datei ein.
 #pragma once
 
 #include <string>
