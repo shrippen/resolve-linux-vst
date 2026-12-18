@@ -4,7 +4,8 @@ override CXXFLAGS += -std=c++17 -fPIC -fvisibility=hidden -fno-exceptions -fno-r
 # VST3-Schnittstellen von Steinberg (MIT), Submodul: git submodule update --init
 VST3     := third_party/vst3_pluginterfaces
 VST3INC   = -I$(BUILD)/include
-LDFLAGS  += -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=src/exports.map
+# Linker-Einstellungen aller Bibliotheken; die im Schema bringen ihre Exportliste mit (MAP_<N>).
+SOFLAGS  := -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL
 LDLIBS   += -ldl
 
 BUILD ?= build
@@ -13,20 +14,22 @@ VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.c
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
 SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
 
-# Programme ohne -fPIC (alles außer der Bibliothek)
+# Programme ohne -fPIC (alles außer den Bibliotheken)
 CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
 
 # Ein Programm = eine Objektdatei je Quelle unter $(BUILD)/obj/<Name>/, jedes Programm mit
 # eigenen Flags. Die Header-Abhängigkeiten schreibt der Compiler (-MMD -MP, .d neben dem .o).
 # Je Programm <N>: SRC_<N> (Quellen), FLAGS_<N> (Compiler und Linker), LIBS_<N>, PIC_<N> (nicht
-# leer: mit -fPIC und LDFLAGS), VST3_<N> (nicht leer: braucht build/include/pluginterfaces).
+# leer: mit -fPIC, SOFLAGS und der Exportliste MAP_<N>), VST3_<N> (nicht leer: braucht build/include/pluginterfaces).
+comma := ,
+
 define PROGRAM
 OBJ_$(1) := $$(patsubst %.cpp,$(BUILD)/obj/$(1)/%.o,$$(SRC_$(1)))
 $$(OBJ_$(1)): $(BUILD)/obj/$(1)/%.o: %.cpp $$(if $$(VST3_$(1)),| $(BUILD)/include/pluginterfaces)
 	@mkdir -p $$(dir $$@)
 	$$(CXX) $$(if $$(PIC_$(1)),$$(CXXFLAGS),$$(CXXFLAGS_BIN)) $$(FLAGS_$(1)) -MMD -MP -c -o $$@ $$<
-$(BUILD)/$(1): $$(OBJ_$(1))
-	$$(CXX) $$(if $$(PIC_$(1)),$$(CXXFLAGS) $$(LDFLAGS),$$(CXXFLAGS_BIN)) $$(FLAGS_$(1)) -o $$@ $$(OBJ_$(1)) $$(LIBS_$(1))
+$(BUILD)/$(1): $$(OBJ_$(1)) $$(MAP_$(1))
+	$$(CXX) $$(if $$(PIC_$(1)),$$(CXXFLAGS) $$(LDFLAGS) $$(SOFLAGS) -Wl$$(comma)--version-script=$$(MAP_$(1)),$$(CXXFLAGS_BIN)) $$(FLAGS_$(1)) -o $$@ $$(OBJ_$(1)) $$(LIBS_$(1))
 -include $$(OBJ_$(1):.o=.d)
 endef
 
@@ -87,7 +90,7 @@ $(BUILD)/nraw_cuda.ptx: src/nraw_cuda.cu src/nraw_cuda_entropy.cuh src/nraw_gpu.
 	$(NVCC) -ptx -arch=compute_75 -std=c++17 -o $@ $<
 
 $(CUDA_LIB): src/nraw_cuda.cpp $(BUILD)/nraw_cuda.ptx
-	$(CXX) $(CXXFLAGS) -MMD -MP -I$(CUDA_INC) -DNRAW_PTX_PATH='"$(abspath $(BUILD)/nraw_cuda.ptx)"' -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -o $@ src/nraw_cuda.cpp -ldl
+	$(CXX) $(CXXFLAGS) -MMD -MP -I$(CUDA_INC) -DNRAW_PTX_PATH='"$(abspath $(BUILD)/nraw_cuda.ptx)"' $(SOFLAGS) -o $@ src/nraw_cuda.cpp -ldl
 
 # Die Header binden sich als "pluginterfaces/..." ein: Verweis unter build/include.
 $(BUILD)/include/pluginterfaces:
@@ -95,19 +98,20 @@ $(BUILD)/include/pluginterfaces:
 	@mkdir -p $(BUILD)/include
 	ln -sfn $(abspath $(VST3)) $@
 
-# Die Bibliothek: mit -fPIC, versteckten Symbolen und Exportliste.
+# Die Hauptbibliothek: mit -fPIC, versteckten Symbolen und Exportliste.
 SRC_libresolve-linux-vst.so := $(SOURCES)
 FLAGS_libresolve-linux-vst.so := $(VST3INC) -pthread
 LIBS_libresolve-linux-vst.so := $(LDLIBS)
 PIC_libresolve-linux-vst.so := 1
 VST3_libresolve-linux-vst.so := 1
-$(BUILD)/libresolve-linux-vst.so: src/exports.map
+MAP_libresolve-linux-vst.so := src/exports.map
 
 # Die VRAM-Reserve: eigene Bibliothek mit eigener Exportliste (Grund in src/vram_reserve.cpp).
-VRAM_SRC := src/vram_reserve.cpp src/vram_encoder.cpp src/vram_ballast.cpp src/key_service.cpp src/patch.cpp src/sites.cpp src/log.cpp src/process.cpp
-$(VRAM_LIB): $(VRAM_SRC) src/vram.map src/vram_rule.h src/vram_encoder.h src/vram_ballast.h src/key_service.h src/patch.h src/log.h src/process.h src/sites.h
-	@mkdir -p $(BUILD)
-	$(CXX) $(CXXFLAGS) -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=src/vram.map -o $@ $(VRAM_SRC) -ldl
+SRC_libresolve-linux-vst-vram.so := src/vram_reserve.cpp src/vram_encoder.cpp src/vram_ballast.cpp src/key_service.cpp src/patch.cpp src/sites.cpp src/log.cpp src/process.cpp
+FLAGS_libresolve-linux-vst-vram.so := -pthread
+LIBS_libresolve-linux-vst-vram.so := -ldl
+PIC_libresolve-linux-vst-vram.so := 1
+MAP_libresolve-linux-vst-vram.so := src/vram.map
 
 SRC_vst3-classes := tools/vst3-classes.cpp $(VST3SRC) src/log.cpp $(VST3)/base/funknown.cpp
 FLAGS_vst3-classes := $(VST3INC)
@@ -122,7 +126,7 @@ LIBS_wine-dpi-restore := $(LDLIBS)
 # Prüft ohne Resolve, ob die Stellen für den Lader noch passen (resolve-linux-vst check).
 SRC_resolve-check := tools/resolve-check.cpp src/sites.cpp
 
-$(foreach p,libresolve-linux-vst.so vst3-classes wine-dpi-restore resolve-check $(TESTS) $(LOCAL_TESTS),$(eval $(call PROGRAM,$(p))))
+$(foreach p,libresolve-linux-vst.so libresolve-linux-vst-vram.so vst3-classes wine-dpi-restore resolve-check $(TESTS) $(LOCAL_TESTS),$(eval $(call PROGRAM,$(p))))
 
 # Test des N-RAW-Decoders mit künstlichen Puffern (ohne Prüfdaten): nraw-curves-test,
 # nraw-decision-test, nraw-guard-test. nraw-test: bitgenau gegen fastticolib-Mitschnitte
