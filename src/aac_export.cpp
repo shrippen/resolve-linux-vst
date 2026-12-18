@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -393,10 +394,14 @@ __attribute__((constructor)) void offerExport()
     if (!isResolveMain() || switchedOff("RESOLVE_LINUX_VST_AAC")) {
         return;
     }
-    const bool ok = replaceImport(kImpDlopen, reinterpret_cast<void *>(&openLibrary))
-                    && replaceImport(kImpStat, reinterpret_cast<void *>(&statFile))
-                    && replaceImport(kImpReaddir, reinterpret_cast<void *>(&readDir))
-                    && replaceImport(kImpOpendir, reinterpret_cast<void *>(&openDir));
+    // Ersatz in der Reihenfolge von kAacImports: resolve-check prüft so, was ausgetauscht wird.
+    void *const replacements[] = {reinterpret_cast<void *>(&openLibrary), reinterpret_cast<void *>(&statFile),
+                                  reinterpret_cast<void *>(&readDir), reinterpret_cast<void *>(&openDir)};
+    static_assert(std::size(replacements) == std::size(kAacImports), "one replacement per name in kAacImports");
+    bool ok = true;
+    for (size_t i = 0; ok && i < std::size(kAacImports); ++i) {
+        ok = replaceImport(kAacImports[i], replacements[i]);
+    }
     if (!ok) {
         logMessage("AAC-Export: Resolve bindet die Dateifunktionen anders ein, kein AAC beim Rendern");
     }

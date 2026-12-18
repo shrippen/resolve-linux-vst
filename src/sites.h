@@ -143,7 +143,8 @@ constexpr const char *kImpStat = "__xstat";
 constexpr const char *kImpReaddir = "readdir";
 constexpr const char *kImpOpendir = "opendir";
 constexpr const char *kImpDlsym = "dlsym";
-constexpr const char *kAacImports[] = {kImpOpendir, kImpReaddir, kImpStat, kImpDlopen}; // aac_export.cpp
+// Die Importe des AAC-Exports, in der Reihenfolge, in der aac_export.cpp sie austauscht.
+constexpr const char *kAacImports[] = {kImpDlopen, kImpStat, kImpReaddir, kImpOpendir};
 
 // CUDA-Bibliothek, aus der Resolve seinen GPU-Speicher holt, zugleich die Version der Symbole
 // (vram_reserve.cpp, src/vram.map, resolve-check).
