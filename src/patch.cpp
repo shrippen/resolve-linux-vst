@@ -1,7 +1,5 @@
 #include "patch.h"
 
-#include <elf.h>
-#include <link.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -9,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "elf_file.h"
 #include "log.h"
 #include "sites.h"
 
@@ -270,65 +269,18 @@ void mapInsert(MapHeader *map, uint32_t key, int value)
     ++map->size;
 }
 
-namespace {
-
-// Sprungtabelle des Hauptprogramms (.rela.plt), vom Lader schon eingerichtet.
-struct Imports {
-    const ElfW(Rela) *begin = nullptr;
-    size_t count = 0;
-    const ElfW(Sym) *symbols = nullptr;
-    const char *names = nullptr;
-    uintptr_t base = 0;
-};
-
-Imports mainImports()
-{
-    Imports out;
-    size_t bytes = 0;
-    const link_map *program = _r_debug.r_map; // das erste ist das Hauptprogramm
-    if (!program) {
-        return out;
-    }
-    out.base = program->l_addr;
-    for (const ElfW(Dyn) *d = program->l_ld; d && d->d_tag != DT_NULL; ++d) {
-        switch (d->d_tag) {
-        case DT_JMPREL:
-            out.begin = reinterpret_cast<const ElfW(Rela) *>(d->d_un.d_ptr);
-            break;
-        case DT_PLTRELSZ:
-            bytes = d->d_un.d_val;
-            break;
-        case DT_SYMTAB:
-            out.symbols = reinterpret_cast<const ElfW(Sym) *>(d->d_un.d_ptr);
-            break;
-        case DT_STRTAB:
-            out.names = reinterpret_cast<const char *>(d->d_un.d_ptr);
-            break;
-        }
-    }
-    out.count = out.begin && out.symbols && out.names ? bytes / sizeof(ElfW(Rela)) : 0;
-    return out;
-}
-
-} // namespace
-
 bool replaceImport(const char *name, void *replacement)
 {
-    const Imports imports = mainImports();
-    for (size_t i = 0; i < imports.count; ++i) {
-        const ElfW(Rela) &entry = imports.begin[i];
-        if (ELF64_R_TYPE(entry.r_info) != R_X86_64_JUMP_SLOT
-            || strcmp(imports.names + imports.symbols[ELF64_R_SYM(entry.r_info)].st_name, name) != 0) {
-            continue;
-        }
-        const uintptr_t slot = imports.base + entry.r_offset;
-        const size_t page = size_t(sysconf(_SC_PAGESIZE));
-        if (mprotect(reinterpret_cast<void *>(slot & ~(page - 1)), page, PROT_READ | PROT_WRITE) != 0) {
-            logMessage("mprotect: %s", strerror(errno));
-            return false;
-        }
-        *reinterpret_cast<void **>(slot) = replacement;
-        return true;
+    const uintptr_t slot = runningImportSlot(name);
+    if (!slot) {
+        return false;
     }
-    return false;
+
+    const size_t page = size_t(sysconf(_SC_PAGESIZE));
+    if (mprotect(reinterpret_cast<void *>(slot & ~(page - 1)), page, PROT_READ | PROT_WRITE) != 0) {
+        logMessage("mprotect: %s", strerror(errno));
+        return false;
+    }
+    *reinterpret_cast<void **>(slot) = replacement;
+    return true;
 }
