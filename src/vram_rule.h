@@ -42,6 +42,18 @@ inline size_t encoderRoom(size_t width, size_t height)
     return kRoomBase + width * height * kBytesPerPixel;
 }
 
+// Platz, den das Öffnen einer Encoder-Sitzung findet; gemessen braucht es 2 bis 10 MiB.
+constexpr size_t kSessionRoom = 32 * kMiB;
+
+// Das Polster für den Encoder (vram_ballast.h). Gemessen braucht H.265 in 4128×3096 rund 520 MiB, in 8K
+// rund 1360 MiB: die Einrichtung und 18 Bildpuffer. Auf einer Karte mit 24 GB sind es 1,5 GB.
+constexpr size_t kBallastChunk = 32 * kMiB;
+inline size_t ballastSize(size_t card)
+{
+    constexpr size_t kShare = 16;
+    return card / kShare / kBallastChunk * kBallastChunk;
+}
+
 // Platz für einen Puffer: etwas mehr, weil freier Speicher in Stücken liegt.
 inline size_t bufferRoom(size_t bytes)
 {

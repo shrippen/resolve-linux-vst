@@ -1,11 +1,12 @@
 // Nachgebaute libcudart.so.12 für tests/vram-hook-test.sh: FAKE_FREE MiB (sonst 1000)
-// sind frei, jede Anforderung gelingt. Dazu ein nachgebauter Encoder wie in libnvidia-encode
+// von FAKE_TOTAL sind frei (sonst eine Karte, zu klein für ein Polster), eine Anforderung gelingt, solange es reicht. Dazu ein nachgebauter Encoder wie in libnvidia-encode
 // und eine Funktion wie in libcuda. Gebaut mit tests/fake-cudart.map, damit die Namen Resolves Version tragen.
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 
 #define EXPORT extern "C" __attribute__((visibility("default")))
 
@@ -31,10 +32,43 @@ EXPORT void cudaFakeFill()
     gFree = startFree();
 }
 
-EXPORT int cudaMalloc(void **out, size_t)
+// Resolve braucht alles, was noch frei ist.
+EXPORT void cudaFakeTakeAll()
 {
-    static char memory;
-    *out = &memory;
+    gFree = 0;
+}
+
+// Gibt es die Datei FAKE_PARKED, hat klecks-key die Karte verlassen: Dann ist sein Platz frei.
+void leaveCard()
+{
+    constexpr size_t kModel = size_t(4000) << 20;
+    static std::atomic<bool> left{false};
+    const char *parked = getenv("FAKE_PARKED");
+    if (parked && access(parked, F_OK) == 0 && !left.exchange(true)) {
+        gFree += kModel;
+    }
+}
+
+// Die Adresse ist die Größe: So weiß cudaFree, was frei wird.
+EXPORT int cudaMalloc(void **out, size_t size)
+{
+    leaveCard();
+    if (gFree < size) {
+        return 2;
+    }
+    gFree -= size;
+    *out = reinterpret_cast<void *>(size);
+    return 0;
+}
+
+EXPORT int cudaFree(void *memory)
+{
+    gFree += reinterpret_cast<size_t>(memory);
+    return 0;
+}
+
+EXPORT int cudaSetDevice(int)
+{
     return 0;
 }
 
@@ -51,9 +85,17 @@ EXPORT int cudaMalloc3DArray(void **out, const void *, size_t, size_t, size_t, u
 
 EXPORT int cudaMemGetInfo(size_t *free, size_t *total)
 {
+    leaveCard();
     *free = gFree;
-    *total = size_t(24000) << 20;
+    const char *mib = getenv("FAKE_TOTAL");
+    *total = (mib ? size_t(atoi(mib)) : size_t(400)) << 20;
     return 0;
+}
+
+// Dasselbe ohne die vorgeladene Bibliothek, für das Testprogramm.
+EXPORT int cudaFakeInfo(size_t *free, size_t *total)
+{
+    return cudaMemGetInfo(free, total);
 }
 
 EXPORT int cudaGetDevice(int *device)
@@ -77,7 +119,14 @@ EXPORT int allocate(size_t size)
 
 namespace {
 
+constexpr size_t kSessionNeeds = size_t(10) << 20;  // gemessen: 2 bis 10 MiB
 constexpr size_t kEncoderNeeds = size_t(510) << 20; // gemessen: HEVC in 8K
+
+// nvEncOpenEncodeSessionEx; NVIDIA meldet auf voller Karte "Gerät nicht unterstützt".
+int openSession(void *, void **)
+{
+    return gFree < kSessionNeeds ? 2 : 0;
+}
 
 // NV_ENC_ERR_OUT_OF_MEMORY, wenn der Platz fehlt, und wie bei NVIDIA ist die Sitzung dann hin.
 int initializeEncoder(void *, void *)
@@ -87,21 +136,31 @@ int initializeEncoder(void *, void *)
         return 8;
     }
     broken = gFree < kEncoderNeeds;
-    return broken ? 10 : 0;
+    if (broken) {
+        return 10;
+    }
+    gFree -= kEncoderNeeds;
+    return 0;
 }
 
 } // namespace
 
-// libcuda: gelingt nur, wenn der Platz wirklich frei ist.
+// libcuda
 EXPORT int cuMemAllocPitch_v2(unsigned long long *, size_t *, size_t width, size_t height, unsigned)
 {
-    return gFree < width * height ? 2 : 0;
+    if (gFree < width * height) {
+        return 2;
+    }
+    gFree -= width * height;
+    return 0;
 }
 
 EXPORT int NvEncodeAPICreateInstance(void *list)
 {
-    constexpr size_t kInitializeAt = 0x60; // NV_ENCODE_API_FUNCTION_LIST
-    const auto function = &initializeEncoder;
-    memcpy(static_cast<char *>(list) + kInitializeAt, &function, sizeof function);
+    constexpr size_t kInitializeAt = 0x60, kOpenAt = 0xf0; // NV_ENCODE_API_FUNCTION_LIST
+    const auto initialize = &initializeEncoder;
+    const auto open = &openSession;
+    memcpy(static_cast<char *>(list) + kInitializeAt, &initialize, sizeof initialize);
+    memcpy(static_cast<char *>(list) + kOpenAt, &open, sizeof open);
     return 0;
 }

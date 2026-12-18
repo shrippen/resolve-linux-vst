@@ -104,8 +104,8 @@ VST3_libresolve-linux-vst.so := 1
 $(BUILD)/libresolve-linux-vst.so: src/exports.map
 
 # Die VRAM-Reserve: eigene Bibliothek mit eigener Exportliste (Grund in src/vram_reserve.cpp).
-VRAM_SRC := src/vram_reserve.cpp src/vram_encoder.cpp src/patch.cpp src/sites.cpp src/log.cpp src/process.cpp
-$(VRAM_LIB): $(VRAM_SRC) src/vram.map src/vram_rule.h src/vram_encoder.h src/patch.h src/log.h src/process.h src/sites.h
+VRAM_SRC := src/vram_reserve.cpp src/vram_encoder.cpp src/vram_ballast.cpp src/key_service.cpp src/patch.cpp src/sites.cpp src/log.cpp src/process.cpp
+$(VRAM_LIB): $(VRAM_SRC) src/vram.map src/vram_rule.h src/vram_encoder.h src/vram_ballast.h src/key_service.h src/patch.h src/log.h src/process.h src/sites.h
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=src/vram.map -o $@ $(VRAM_SRC) -ldl
 

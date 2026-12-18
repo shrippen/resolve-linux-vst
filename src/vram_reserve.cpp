@@ -11,17 +11,20 @@
 //                  ▲                │
 //                  └─ "Speicher voll": Resolve gibt Vorrat frei und fragt erneut
 //
-// Dasselbe braucht Resolve für sich: Ist die Karte voll, kann es beim Rendern den Encoder der Karte
-// nicht einrichten oder bekommt seine Bildpuffer nicht und bricht den Auftrag ab ("Cannot find
-// appropriate codec", "Failed to encode the video frame"), statt Vorrat freizugeben. Diese Stellen
-// meldet vram_encoder.cpp; encoderNeeds() macht dann Platz.
+// Auch Resolves eigenem Encoder fehlt auf voller Karte der Platz, und Resolve bricht den Render ab ("Cannot
+// find appropriate codec", "Failed to encode the video frame"). Dann fordert Resolve oft nichts mehr an: Die
+// fertigen Bilder füllen die Karte und warten auf den Encoder, eine Absage träfe niemanden. Darum hält die
+// Bibliothek selbst ein Polster auf der Karte (vram_ballast.cpp) und gibt es her, wenn vram_encoder.cpp eine
+// dieser Stellen meldet. Fehlt am Polster etwas, macht Resolve dafür Platz wie für ein anderes Programm.
 //
 // Eigene Bibliothek, weil die Funktionen genau zu libcudart.so.12 gehören müssen (src/vram.map):
 // Eine andere Bibliothek in Resolve benutzt libcudart.so.11.0, deren Aufrufe bleiben unberührt.
-// Ohne Datei, ohne Sperre und ohne Encoder, dem Platz fehlt, geht jeder Aufruf unverändert durch.
+// Ohne Reserve und mit vollem Polster geht jeder Aufruf unverändert durch.
+#include "key_service.h"
 #include "log.h"
 #include "process.h"
 #include "sites.h"
+#include "vram_ballast.h"
 #include "vram_encoder.h"
 #include "vram_rule.h"
 
@@ -96,14 +99,14 @@ double now()
 }
 
 // Leer: kein Ort dafür.
-const std::string &reservePath()
+const std::string &keyFolder()
 {
     static const std::string path = [] {
         const char *dir = getenv("XDG_RUNTIME_DIR");
         if (!dir || !*dir) {
             return std::string();
         }
-        return std::string(dir) + "/klecks-key/reserve";
+        return std::string(dir) + "/klecks-key";
     }();
     return path;
 }
@@ -112,11 +115,11 @@ const std::string &reservePath()
 // (auch nach einem Absturz) gibt der Kernel die Sperre frei.
 bool readReserve(Reserve *out)
 {
-    if (reservePath().empty()) {
+    if (keyFolder().empty()) {
         return false;
     }
 
-    const int file = open(reservePath().c_str(), O_RDONLY | O_CLOEXEC);
+    const int file = open((keyFolder() + "/reserve").c_str(), O_RDONLY | O_CLOEXEC);
     if (file < 0) {
         return false;
     }
@@ -197,32 +200,104 @@ bool fromPool(const void *caller)
     return std::find(std::begin(sites.after), std::end(sites.after), reinterpret_cast<uintptr_t>(caller)) != std::end(sites.after);
 }
 
-bool freeMemory(size_t *free)
+// Was klecks-key auf der Karte des rufenden Threads noch fehlt.
+size_t keepForKey()
+{
+    Reserve reserve{};
+    if (!readReserve(&reserve) || !onThisCard(reserve.card)) {
+        return 0;
+    }
+    return stillNeeded(reserve.bytes, usedBy(reserve.pid, reserve.card));
+}
+
+// Was das Polster von der Karte braucht (BallastCard).
+bool useCard(int device)
+{
+    static const auto use = original<CudaError (*)(int)>("cudaSetDevice");
+    return use && use(device) == kCudaSuccess;
+}
+
+bool cardMemory(size_t *free, size_t *total)
 {
     static const auto memory = original<CudaError (*)(size_t *, size_t *)>("cudaMemGetInfo");
-    size_t total = 0;
-    return memory && memory(free, &total) == kCudaSuccess;
+    return memory && memory(free, total) == kCudaSuccess;
 }
+
+bool freeMemory(size_t *free)
+{
+    size_t total = 0;
+    return cardMemory(free, &total);
+}
+
+void *takeMemory(size_t size)
+{
+    static const auto take = original<CudaError (*)(void **, size_t)>("cudaMalloc");
+    void *memory = nullptr;
+    return take && take(&memory, size) == kCudaSuccess ? memory : nullptr;
+}
+
+void giveMemory(void *memory)
+{
+    static const auto give = original<CudaError (*)(void *)>("cudaFree");
+    if (give) {
+        give(memory);
+    }
+}
+
+// Die Karte, auf der das Polster liegt; -1: keins, weil Resolves Encoder nicht zu sehen ist oder noch
+// nichts angefordert wurde.
+std::atomic<bool> gEncoderSeen{false};
+std::atomic<int> gBallastCard{-1};
+
+int currentCard()
+{
+    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
+    int device = -1;
+    return getDevice && getDevice(&device) == kCudaSuccess ? device : -1;
+}
+
+// Mit Resolves erster Anforderung: Vorher ist CUDA nicht bereit. Danach: Gilt das Polster für die Karte des
+// rufenden Threads?
+bool onBallastCard()
+{
+    static std::atomic<bool> started{false};
+    const int device = currentCard();
+    if (gEncoderSeen && device >= 0 && !started.exchange(true)) {
+        gBallastCard = device;
+        startBallast({useCard, cardMemory, takeMemory, giveMemory, keepForKey}, device);
+    }
+    return device >= 0 && device == gBallastCard;
+}
+
+// Die letzte Anforderung dieses Threads bekam nichts.
+thread_local bool gFailed = false;
 
 // Was Encoder gerade brauchen.
 std::atomic<size_t> gEncoders{0};
 
-// Soll Resolve für diese Anforderung "Speicher voll" hören? Auf eine Absage folgt für denselben
-// Thread immer eine Zusage: Nach rund 10 ms fragt Resolve erneut, und was es dann noch will,
-// braucht es wirklich. Nach einer zweiten Absage fragt es nicht mehr dasselbe (gemessen).
+// So viele Encoder nehmen sich gerade ihren Platz: Resolves Anforderungen warten so lange, sonst ist er wieder weg.
+std::atomic<int> gTaking{0};
+constexpr useconds_t kTakingStep = 1000;
+constexpr double kTakingPatience = 1; // Sekunden; die Einrichtung dauert rund 0,1
+
+void waitForEncoder()
+{
+    const double start = now();
+    while (gTaking > 0 && now() - start < kTakingPatience) {
+        usleep(kTakingStep);
+    }
+}
+
+// Soll Resolve für diese Anforderung "Speicher voll" hören? Nur beim ersten Versuch (allocate): Nach
+// rund 10 ms fragt Resolve erneut, und was es dann noch will, braucht es wirklich. Nach einer zweiten
+// Absage fragt es nicht mehr dasselbe (gemessen).
 bool refused(size_t wanted, const void *caller)
 {
-    static thread_local bool secondTry = false;
-    if (secondTry) {
-        secondTry = false;
-        return false;
-    }
-
     if (!fromPool(caller)) {
         return false; // auch abgeschaltet: Dann ist keine Stelle bekannt
     }
 
-    const size_t encoders = gEncoders;
+    const size_t encoders = gEncoders + (onBallastCard() ? missingBallast() : 0);
     Reserve reserve{};
     const bool program = readReserve(&reserve);
     if (!program && encoders == 0) {
@@ -243,15 +318,59 @@ bool refused(size_t wanted, const void *caller)
         return false;
     }
     logRefusal(free, needed);
-    secondTry = true;
     return true;
 }
 
-// Resolve soll so viel freigeben, dass der Encoder `room` findet. Gewartet wird nur bei voller
-// Karte, gemessen meist unter 0,3 s, einmal 2,8 s.
-void encoderNeeds(size_t room)
+// Bittet klecks-key, die Karte zu verlassen. Höchstens einmal je Pause, auch wenn es nicht antwortet: Wer
+// gleichzeitig schneidet und stanzt, soll nicht nach jedem Bild auf das Modell warten.
+bool parkKey()
 {
-    gEncoders += room;
+    constexpr double kPause = 30; // Sekunden
+    static std::mutex mutex;
+    static double last = -kPause;
+    static bool parked = false;
+    const double start = now();
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (last > start) {
+        return parked; // ein anderer Thread hat gefragt, während dieser wartete
+    }
+    if (keyFolder().empty() || now() - last < kPause) {
+        return false;
+    }
+
+    parked = askToPark(keyFolder());
+    last = now();
+    if (parked) {
+        logMessage("VRAM: klecks-key hat die Karte verlassen");
+    }
+    return parked;
+}
+
+// Eine Anforderung von Resolve: `call` ruft NVIDIAs Funktion. Bekommt ein Thread auch beim zweiten Versuch
+// nichts, muss klecks-key von der Karte. Das Polster bleibt dem Encoder: Danach leert Resolve seinen Vorrat
+// selbst ("Flushing GPU memory") und fragt noch einmal, gemessen meist mit Erfolg.
+template <class Call>
+CudaError allocate(size_t wanted, const void *caller, Call call)
+{
+    waitForEncoder();
+    const bool secondTry = gFailed && fromPool(caller);
+    gFailed = true;
+    if (!secondTry && refused(wanted, caller)) {
+        return kCudaOutOfMemory;
+    }
+
+    CudaError result = call();
+    if (result == kCudaOutOfMemory && secondTry && parkKey()) {
+        result = call();
+    }
+    gFailed = result == kCudaOutOfMemory;
+    return result;
+}
+
+// Macht Platz, damit der Encoder `room` findet: aus dem Polster, und reicht das nicht, sollen klecks-key die
+// Karte verlassen und Resolve Vorrat freigeben.
+void makeRoom(size_t room)
+{
     size_t free = 0;
     if (!freeMemory(&free) || free >= room) {
         return;
@@ -259,6 +378,12 @@ void encoderNeeds(size_t room)
 
     const size_t before = free;
     const double start = now();
+    if (giveBallast(room - free) > 0 && !freeMemory(&free)) {
+        return;
+    }
+    if (free < room) {
+        parkKey();
+    }
     while (free < room && now() - start < kEncoderPatience) {
         usleep(kEncoderStep);
         if (!freeMemory(&free)) {
@@ -269,8 +394,20 @@ void encoderNeeds(size_t room)
                now() - start);
 }
 
+void encoderNeeds(size_t room)
+{
+    gEncoders += room;
+    makeRoom(room);
+    ++gTaking;
+    size_t free = 0;
+    if (freeMemory(&free) && free < room) {
+        giveBallast(room - free); // in der letzten Millisekunde belegt
+    }
+}
+
 void encoderDone(size_t room)
 {
+    --gTaking;
     gEncoders -= room;
 }
 
@@ -309,7 +446,8 @@ __attribute__((constructor)) void start()
         return;
     }
     pool() = found;
-    if (!watchEncoder(encoderNeeds, encoderDone)) {
+    gEncoderSeen = watchEncoder(encoderNeeds, encoderDone, giveBallast);
+    if (!gEncoderSeen) {
         logMessage("VRAM: Resolve bindet dlsym nicht ein, kein Platz für den Encoder");
     }
 }
@@ -322,7 +460,7 @@ __attribute__((constructor)) void start()
     if (!function) {                                                                                         \
         return kCudaNotInitialized;                                                                          \
     }                                                                                                        \
-    return refused(wanted, __builtin_return_address(0)) ? kCudaOutOfMemory : function(__VA_ARGS__)
+    return allocate(wanted, __builtin_return_address(0), [&] { return function(__VA_ARGS__); })
 
 #define EXPORT extern "C" __attribute__((visibility("default")))
 
