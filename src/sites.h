@@ -136,6 +136,16 @@ struct VramSites {
 bool findVramSites(const CodeImage &code, const uintptr_t (&slots)[kVramCalls], VramSites *sites, std::string *error);
 bool findVramSites(const ElfFile &elf, VramSites *sites, std::string *error);
 
+// Funktionen in Resolves Importtabelle, die die Bibliothek austauscht (replaceImport). Jeder Teil
+// nimmt seine Namen von hier, resolve-check prueft dieselben.
+constexpr const char *kImpDlopen = "dlopen";
+constexpr const char *kImpStat = "__xstat";
+constexpr const char *kImpReaddir = "readdir";
+constexpr const char *kImpOpendir = "opendir";
+constexpr const char *kImpDlsym = "dlsym";
+// Die Importe des AAC-Exports, in der Reihenfolge, in der aac_export.cpp sie austauscht.
+constexpr const char *kAacImports[] = {kImpDlopen, kImpStat, kImpReaddir, kImpOpendir};
+
 // CUDA-Bibliothek, aus der Resolve seinen GPU-Speicher holt, zugleich die Version der Symbole
 // (vram_reserve.cpp, src/vram.map, resolve-check).
 constexpr const char *kCudaRuntime = "libcudart.so.12";
