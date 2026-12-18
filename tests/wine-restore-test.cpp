@@ -57,8 +57,8 @@ void testFind()
 int main()
 {
     std::vector<std::string> seen;
-    auto fake = [&](const std::string &prefix, const std::string &dpi) {
-        seen.push_back(prefix + "=" + dpi);
+    auto fake = [&](const std::string &prefix, int dpi) {
+        seen.push_back(prefix + "=" + std::to_string(dpi));
         if (prefix == "/gone") {
             return RestoreResult::Skip;
         }
@@ -76,11 +76,15 @@ int main()
     expect(linesToKeep("/a\t1\n/bad\t-1\n/b\t2\n/bad2\t3\n", fake) == "/bad\t-1\n/bad2\t3\n",
            "gemischt: nur die gescheiterten bleiben");
     expect(linesToKeep("\t96\n/a\t1\n", fake).empty(), "leerer Prefix: Zeile entfällt");
-    expect(linesToKeep("/bad\t1", fake).empty(), "letzte Zeile ohne Zeilenende zählt nicht");
+    seen.clear();
+    expect(linesToKeep("/bad\t1", fake) == "/bad\t1\n" && seen.size() == 1 && seen[0] == "/bad=1",
+           "letzte Zeile ohne Zeilenende zählt");
+    expect(linesToKeep("/bad\tabc\n", fake).empty(), "beschädigte Zeile entfällt, bleibt nicht stehen");
+    expect(linesToKeep("/bad\n/bad2\t\n", fake).empty(), "Zeile ohne Zahl entfällt");
 
     seen.clear();
     linesToKeep("/a\n", fake);
-    expect(seen.size() == 1 && seen[0] == "/a=", "Zeile ohne Tab: leerer Wert");
+    expect(seen.empty(), "Zeile ohne Tab: beschädigt, entfällt");
 
     testSplit();
     testParse();

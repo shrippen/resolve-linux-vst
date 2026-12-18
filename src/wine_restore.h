@@ -11,6 +11,7 @@
 #include <functional>
 #include <sstream>
 #include <string>
+#include <vector>
 
 constexpr int kWineDpiUnset = -1;    // LogPixels war nicht gesetzt (Vorwert in der Datei)
 constexpr int kNoRestoreEntry = -2;  // kein Eintrag für das Prefix in der Datei
@@ -21,8 +22,8 @@ enum class RestoreResult {
     Failed, // nicht zurückgesetzt: Zeile bleibt für den nächsten Lauf
 };
 
-// Setzt die DPI des Prefix auf den Wert des Textes (kWineDpiUnset = war nicht gesetzt).
-using RestoreFn = std::function<RestoreResult(const std::string &prefix, const std::string &dpiText)>;
+// Setzt die DPI des Prefix auf den Wert (kWineDpiUnset = war nicht gesetzt).
+using RestoreFn = std::function<RestoreResult(const std::string &prefix, int dpi)>;
 
 // Eine Zeile der Datei: "Prefix<Tab>DPI-Text". Ohne Tab ist der DPI-Text leer.
 struct RestoreLine {
@@ -70,47 +71,65 @@ inline std::string restoreLineFor(const std::string &content, const std::string 
     return (open ? "\n" : "") + prefix + '\t' + std::to_string(dpi) + '\n';
 }
 
-// Gemerkter Vorwert des Prefix in der Datei, sonst kNoRestoreEntry. Eine Zeile mit unlesbarem
-// Wert zählt nicht; *unreadable sagt, dass es nur eine solche gab.
-inline int findRestoreDpi(const std::string &content, const std::string &prefix, bool *unreadable)
+// Ein Eintrag der Datei. valid: Tab da und der DPI-Text eine ganze Zahl; sonst ist die Zeile
+// beschädigt und zählt auf beiden Seiten (Bibliothek, Zurücksetzen) nicht.
+struct RestoreEntry {
+    std::string prefix;
+    int dpi;
+    bool valid;
+};
+
+// Zerlegt die Datei in Einträge, Zeile für Zeile. Zeilen ohne Prefix entfallen. Die letzte Zeile
+// zählt auch ohne Zeilenende: Der Vorwert wurde gemerkt, nur das Zeilenende fehlt.
+inline std::vector<RestoreEntry> parseRestoreFile(const std::string &content)
 {
-    *unreadable = false;
+    std::vector<RestoreEntry> entries;
     std::istringstream lines(content);
     std::string line;
     while (std::getline(lines, line)) {
-        const RestoreLine entry = splitRestoreLine(line);
-        if (!entry.hasTab || entry.prefix != prefix) {
+        const RestoreLine split = splitRestoreLine(line);
+        if (split.prefix.empty()) {
             continue;
         }
 
         int dpi = 0;
-        if (parseDpiText(entry.dpiText, &dpi)) {
-            *unreadable = false;
-            return dpi;
-        }
-        *unreadable = true;
+        const bool valid = split.hasTab && parseDpiText(split.dpiText, &dpi);
+        entries.push_back({split.prefix, dpi, valid});
     }
-    return kNoRestoreEntry;
+    return entries;
 }
 
-// Geht alle Zeilen durch und liefert die, die stehen bleiben (mit Zeilenende). Eine Zeile ohne
-// Tab hat einen leeren DPI-Text; leerer Prefix: Zeile entfällt. Eine unvollständige letzte
-// Zeile (ohne Zeilenende) zählt nicht, wie bei `read` im bisherigen Starter.
+// Gemerkter Vorwert des Prefix in der Datei, sonst kNoRestoreEntry. Eine beschädigte Zeile
+// zählt nicht; *unreadable sagt, dass es nur eine solche gab.
+inline int findRestoreDpi(const std::string &content, const std::string &prefix, bool *unreadable)
+{
+    *unreadable = false;
+    int found = kNoRestoreEntry;
+    for (const RestoreEntry &entry : parseRestoreFile(content)) {
+        if (entry.prefix != prefix) {
+            continue;
+        }
+        if (entry.valid) {
+            found = entry.dpi;
+            *unreadable = false;
+            continue;
+        }
+        *unreadable = found == kNoRestoreEntry;
+    }
+    return found;
+}
+
+// Setzt jeden gültigen Eintrag zurück und liefert die Zeilen, die stehen bleiben (mit
+// Zeilenende). Beschädigte Zeilen entfallen.
 inline std::string linesToKeep(const std::string &content, const RestoreFn &reset)
 {
     std::string keep;
-    size_t start = 0;
-    size_t end;
-    while ((end = content.find('\n', start)) != std::string::npos) {
-        const std::string line = content.substr(start, end - start);
-        start = end + 1;
-
-        const auto [prefix, dpi, hasTab] = splitRestoreLine(line);
-        if (prefix.empty()) {
+    for (const RestoreEntry &entry : parseRestoreFile(content)) {
+        if (!entry.valid) {
             continue;
         }
-        if (reset(prefix, dpi) == RestoreResult::Failed) {
-            keep += prefix + '\t' + dpi + '\n';
+        if (reset(entry.prefix, entry.dpi) == RestoreResult::Failed) {
+            keep += entry.prefix + '\t' + std::to_string(entry.dpi) + '\n';
         }
     }
     return keep;

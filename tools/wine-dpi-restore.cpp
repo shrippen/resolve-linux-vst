@@ -28,15 +28,14 @@ bool isDirectory(const std::string &path)
     return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-RestoreResult resetOne(const std::string &prefix, const std::string &dpiText)
+RestoreResult resetOne(const std::string &prefix, int dpi)
 {
     if (!isDirectory(prefix)) {
         return RestoreResult::Skip;
     }
 
-    int dpi = 0;
-    if (parseDpiText(dpiText, &dpi) && restoreWineDpi(prefix, dpi)) {
-        const std::string shown = dpi == kWineDpiUnset ? "default" : dpiText;
+    if (restoreWineDpi(prefix, dpi)) {
+        const std::string shown = dpi == kWineDpiUnset ? "default" : std::to_string(dpi);
         fprintf(stderr, "%sWine DPI in %s back to %s\n", kMsgPrefix, prefix.c_str(), shown.c_str());
         return RestoreResult::Done;
     }
