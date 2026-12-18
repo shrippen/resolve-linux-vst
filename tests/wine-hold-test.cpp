@@ -4,6 +4,7 @@
 // Skript, das seine Aufrufe mitschreibt.
 #include "../src/wine_dpi.h"
 #include "expect.h"
+#include "temp_base.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -21,16 +22,6 @@ constexpr const char *kFakeWine = "#!/bin/sh\n"
                                   "echo \"$*\" >> \"$CALLS\"\n"
                                   "[ \"$2\" = query ] && echo 'LogPixels REG_DWORD 0xb4'\n"
                                   "exit 0\n";
-
-// Temporäre Dateien nach $TMPDIR, sonst ~/.cache, wie die anderen Tests (nie /tmp, das liegt im RAM).
-fs::path tempBase()
-{
-    if (const char *tmp = getenv("TMPDIR"); tmp && *tmp) {
-        return tmp;
-    }
-    const char *home = getenv("HOME");
-    return fs::path(home ? home : ".") / ".cache";
-}
 
 std::string readFile(const fs::path &path)
 {

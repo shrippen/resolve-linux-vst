@@ -1,21 +1,8 @@
 // Ablage der N-RAW-Kennlinien: ein früher gelieferter Puffer bleibt gültig und unverändert.
 #include <cstdio>
 
+#include "expect.h"
 #include "nraw_curves.h"
-
-namespace {
-
-int gFailures = 0;
-
-void expect(bool ok, const char *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FEHLER", what);
-    if (!ok) {
-        ++gFailures;
-    }
-}
-
-} // namespace
 
 int main()
 {
@@ -27,5 +14,5 @@ int main()
 
     const NrawCurveValues *again = curves.keep({0, 1, 1, 2});
     expect(again == a, "gleiche Tabelle teilt den Puffer");
-    return gFailures == 0 ? 0 : 1;
+    return failures == 0 ? 0 : 1;
 }

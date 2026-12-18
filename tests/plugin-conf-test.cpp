@@ -3,6 +3,7 @@
 // Läuft ohne Resolve und ohne Wine (make test).
 #include "../src/plugin_conf.h"
 #include "expect.h"
+#include "temp_base.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -19,16 +20,6 @@ constexpr const char *kConfFile = "plugins.conf";
 constexpr size_t kLongLine = 3000; // länger als der Lesepuffer von pluginSetting (1024)
 
 fs::path root; // Ordner dieses Laufs, wird am Ende gelöscht
-
-// Temporäre Dateien nach $TMPDIR, sonst ~/.cache, wie die anderen Tests (nie /tmp, das liegt im RAM).
-fs::path tempBase()
-{
-    if (const char *tmp = getenv("TMPDIR"); tmp && *tmp) {
-        return tmp;
-    }
-    const char *home = getenv("HOME");
-    return fs::path(home ? home : ".") / ".cache";
-}
 
 fs::path confPath(const fs::path &config)
 {
