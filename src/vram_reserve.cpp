@@ -31,15 +31,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <dlfcn.h>
-#include <fcntl.h>
 #include <iterator>
 #include <mutex>
 #include <string>
-#include <sys/file.h>
 #include <unistd.h>
 
 namespace {
@@ -60,16 +57,6 @@ struct CudaFormat {
 };
 struct CudaExtent {
     size_t width, height, depth;
-};
-
-// Aus nvml.h.
-constexpr int kNvmlSuccess = 0;
-constexpr unsigned kMaxProcesses = 128;
-constexpr unsigned long long kNotAvailable = ~0ull;
-struct NvmlProcess {
-    unsigned pid;
-    unsigned long long usedGpuMemory;
-    unsigned gpuInstance, computeInstance;
 };
 
 // libcudart.so.12, null solange niemand sie geladen hat (ein Plugin kann das später tun).
@@ -98,81 +85,23 @@ double now()
     return double(time.tv_sec) + double(time.tv_nsec) / 1e9;
 }
 
-// Leer: kein Ort dafür.
-const std::string &keyFolder()
+int currentCard()
 {
-    static const std::string path = [] {
-        const char *dir = getenv("XDG_RUNTIME_DIR");
-        if (!dir || !*dir) {
-            return std::string();
-        }
-        return std::string(dir) + "/klecks-key";
-    }();
-    return path;
-}
-
-// Die Reserve, wenn ihr Programm noch lebt: Es hält die Datei gesperrt, nach seinem Ende
-// (auch nach einem Absturz) gibt der Kernel die Sperre frei.
-bool readReserve(Reserve *out)
-{
-    if (keyFolder().empty()) {
-        return false;
-    }
-
-    const int file = open((keyFolder() + "/reserve").c_str(), O_RDONLY | O_CLOEXEC);
-    if (file < 0) {
-        return false;
-    }
-
-    char text[96] = {};
-    const bool alive = flock(file, LOCK_SH | LOCK_NB) != 0;
-    const bool found = alive && read(file, text, sizeof text - 1) > 0 && parseReserve(text, out);
-    close(file); // gibt auch eine eben bekommene Sperre frei
-    return found;
+    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
+    int device = -1;
+    return getDevice && getDevice(&device) == kCudaSuccess ? device : -1;
 }
 
 // Gilt die Reserve für die Karte, auf der Resolve gerade anfordert?
 bool onThisCard(const char *card)
 {
-    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
     static const auto getBusId = original<CudaError (*)(char *, int, int)>("cudaDeviceGetPCIBusId");
-    int device = 0;
+    const int device = currentCard();
     char id[32] = {};
-    if (!getDevice || !getBusId || getDevice(&device) != kCudaSuccess || getBusId(id, sizeof id, device) != kCudaSuccess) {
+    if (!getBusId || device < 0 || getBusId(id, sizeof id, device) != kCudaSuccess) {
         return false;
     }
     return strcasecmp(id, card) == 0;
-}
-
-// Was der Prozess auf der Karte belegt, 0 wenn unbekannt.
-size_t usedBy(unsigned pid, const char *card)
-{
-    static void *const nvml = dlopen("libnvidia-ml.so.1", RTLD_LAZY);
-    if (!nvml) {
-        return 0;
-    }
-
-    static const auto init = reinterpret_cast<int (*)()>(dlsym(nvml, "nvmlInit_v2"));
-    static const auto byBusId = reinterpret_cast<int (*)(const char *, void **)>(dlsym(nvml, "nvmlDeviceGetHandleByPciBusId_v2"));
-    static const auto processes = reinterpret_cast<int (*)(void *, unsigned *, NvmlProcess *)>(dlsym(nvml, "nvmlDeviceGetComputeRunningProcesses_v3"));
-    static const bool ready = init && byBusId && processes && init() == kNvmlSuccess;
-    void *device = nullptr;
-    if (!ready || byBusId(card, &device) != kNvmlSuccess) {
-        return 0;
-    }
-
-    NvmlProcess list[kMaxProcesses];
-    unsigned count = kMaxProcesses;
-    if (processes(device, &count, list) != kNvmlSuccess) {
-        return 0;
-    }
-
-    for (unsigned i = 0; i < count; ++i) {
-        if (list[i].pid == pid && list[i].usedGpuMemory != kNotAvailable) {
-            return size_t(list[i].usedGpuMemory);
-        }
-    }
-    return 0;
 }
 
 void logRefusal(size_t free, size_t needed)
@@ -248,13 +177,6 @@ void giveMemory(void *memory)
 // nichts angefordert wurde.
 std::atomic<bool> gEncoderSeen{false};
 std::atomic<int> gBallastCard{-1};
-
-int currentCard()
-{
-    static const auto getDevice = original<CudaError (*)(int *)>("cudaGetDevice");
-    int device = -1;
-    return getDevice && getDevice(&device) == kCudaSuccess ? device : -1;
-}
 
 // Mit Resolves erster Anforderung: Vorher ist CUDA nicht bereit. Danach: Gilt das Polster für die Karte des
 // rufenden Threads?
@@ -334,11 +256,11 @@ bool parkKey()
     if (last > start) {
         return parked; // ein anderer Thread hat gefragt, während dieser wartete
     }
-    if (keyFolder().empty() || now() - last < kPause) {
+    if (now() - last < kPause) {
         return false;
     }
 
-    parked = askToPark(keyFolder());
+    parked = askToPark();
     last = now();
     if (parked) {
         logMessage("VRAM: klecks-key hat die Karte verlassen");

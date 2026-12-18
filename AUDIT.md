@@ -50,6 +50,7 @@ Die Grafikkarte rechnet beim N-RAW-Dekodieren in Gruppen von 256 gleichzeitigen 
 Wer die Zahl nur an einer Stelle ändert, baut ohne Fehlermeldung eine Bibliothek, die Teile des Bildes falsch rechnet. Vorschlag: Die Zahl kommt nach `nraw_gpu.h`, wo die übrigen gemeinsamen Zahlen schon stehen. Aufwand klein. Risiko gering, prüfbar mit `make nraw-test` auf dem Rechner des Eigentümers. Beleg: `src/nraw_cuda.cpp:46`, `src/nraw_cuda.cpp:530`, `src/nraw_cuda.cpp:532`, `src/nraw_cuda_entropy.cuh:19`.
 
 ### 5. Die Datei der VRAM-Reserve macht fünf Dinge, und die Absprache mit klecks-key ist auf zwei Dateien verteilt
+Behoben: #92
 `vram_reserve.cpp` (480 Zeilen) tut fünf Dinge:
 
 - Sie fängt Resolves Speicheranfragen an die Grafikkarte ab.
