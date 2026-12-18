@@ -12,7 +12,7 @@ BUILD ?= build
 
 VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.cpp src/vst3_module.cpp src/vst3_params.cpp
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
-SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
+SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/elf.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
 
 # Programme ohne -fPIC (alles außer den Bibliotheken)
 CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
@@ -44,9 +44,9 @@ EXTRA_process-test := src/process.cpp
 FLAGS_process-test := -fno-elide-constructors
 EXTRA_scale-test := src/scale.cpp src/process.cpp src/log.cpp
 LIBS_scale-test := -ldl
-EXTRA_sites-test := src/sites.cpp
-EXTRA_patch-test := src/patch.cpp src/log.cpp src/sites.cpp
-EXTRA_aac-export-test := src/patch.cpp src/log.cpp src/sites.cpp
+EXTRA_sites-test := src/elf.cpp src/sites.cpp
+EXTRA_patch-test := src/patch.cpp src/log.cpp src/elf.cpp src/sites.cpp
+EXTRA_aac-export-test := src/patch.cpp src/log.cpp src/elf.cpp src/sites.cpp
 EXTRA_aac-encoder-test := src/aac_encoder.cpp src/aac.cpp src/log.cpp src/process.cpp
 LIBS_aac-encoder-test := -ldl
 EXTRA_plugin-conf-test := src/plugin_conf.cpp
@@ -107,7 +107,7 @@ VST3_libresolve-linux-vst.so := 1
 MAP_libresolve-linux-vst.so := src/exports.map
 
 # Die VRAM-Reserve: eigene Bibliothek mit eigener Exportliste (Grund in src/vram_reserve.cpp).
-SRC_libresolve-linux-vst-vram.so := src/vram_reserve.cpp src/vram_encoder.cpp src/vram_ballast.cpp src/key_service.cpp src/patch.cpp src/sites.cpp src/log.cpp src/process.cpp
+SRC_libresolve-linux-vst-vram.so := src/vram_reserve.cpp src/vram_encoder.cpp src/vram_ballast.cpp src/key_service.cpp src/patch.cpp src/elf.cpp src/sites.cpp src/log.cpp src/process.cpp
 FLAGS_libresolve-linux-vst-vram.so := -pthread
 LIBS_libresolve-linux-vst-vram.so := -ldl
 PIC_libresolve-linux-vst-vram.so := 1
@@ -124,7 +124,7 @@ SRC_wine-dpi-restore := tools/wine-dpi-restore.cpp src/wine_reg.cpp src/log.cpp
 LIBS_wine-dpi-restore := $(LDLIBS)
 
 # Prüft ohne Resolve, ob die Stellen für den Lader noch passen (resolve-linux-vst check).
-SRC_resolve-check := tools/resolve-check.cpp src/sites.cpp
+SRC_resolve-check := tools/resolve-check.cpp src/elf.cpp src/sites.cpp
 
 $(foreach p,libresolve-linux-vst.so libresolve-linux-vst-vram.so vst3-classes wine-dpi-restore resolve-check $(TESTS) $(LOCAL_TESTS),$(eval $(call PROGRAM,$(p))))
 

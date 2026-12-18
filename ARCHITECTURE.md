@@ -40,6 +40,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/utf8.h` | One character as UTF-8, pure, so `tests/` can run it; used by the loader and the VST3 adapter. |
 | `src/log.cpp`, `src/log.h` | The log: one function that writes a line with time and process; opens the log file when the loader asks, otherwise the caller sets the file. |
 | `src/patch.cpp`, `src/patch.h` | Writes a jump into Resolve's code (with a trampoline to the original where needed), redirects the scanner's functions by name (found through `sites`), replaces a function the main program imports, and reads and inserts into the C++ tables (`std::map`) the scanner and AAC use; no feature. |
+| `src/elf.cpp`, `src/elf.h` | Reads program files: an ELF file through mmap (symbols, imports, GOT slot, code segment) and the code and import table of the objects loaded in the own process; `sites` and `patch` both use it. Writes nothing, no byte patterns, no feature. |
 | `src/sites.cpp`, `src/sites.h` | Finds the places in Resolve's code and in its RED SDK library by byte patterns and holds the names of the functions the library redirects in VstScanner, calls in Resolve's Qt or swaps in Resolve's import table. Knows Resolve's binaries, no feature. |
 | `src/exports.map` | The list of functions the library replaces in Resolve. What is not listed here has no effect. |
 | `src/vst2.h` | The VST2 interface, shared by loader and adapter: structures, command numbers, the adapter's entry points. |
@@ -97,12 +98,12 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
   the question which program the library runs in, writing a jump into Resolve's code.
 - The VRAM reserve is a second preloaded library (its functions need a symbol version the main
   export list cannot carry). It knows no other feature and uses only `log`, `process`,
-  `sites.cpp` and `patch.cpp`. klecks-key and it agree on one file and one question on
+  `elf.cpp`, `sites.cpp` and `patch.cpp`. klecks-key and it agree on one file and one question on
   klecks-key's socket (`park`), both described in klecks-key's `PROTOCOL.md`.
 - Only `sites.cpp` holds byte patterns. A feature asks it for its places and never
   searches or uses a fixed address itself. A pattern that no longer matches switches off
   its own feature only and logs why.
-- `sites.cpp` builds without the rest of the library, so `resolve-check` and the tests
+- `sites.cpp` (with `elf.cpp`) builds without the rest of the library, so `resolve-check` and the tests
   run without Resolve.
 - The numbers of the VST2 interface stand once, in `vst2.h`.
 - Launcher and library agree on two formats and nothing else: the folder of a VST3 entry

@@ -2,5 +2,4 @@
 # never grow; a raised or new entry needs its reason in the PR. Rewrite with --update.
 # Lines: exclude<TAB>glob | path<TAB>function or - for the file<TAB>metric=value ...
 src/plugin_conf.cpp	pluginSetting	ccn=17
-src/sites.cpp	ElfFile::imports	ccn=17
 src/vst3_dispatch.cpp	vst3::Adapter::dispatch	ccn=80 length=153
