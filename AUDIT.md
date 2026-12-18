@@ -74,6 +74,7 @@ Das `Makefile` hat ein Schema: Jedes Programm wird aus Einzelteilen gebaut, und 
 Bindet `vram_reserve.cpp` künftig eine neue Datei ein, ohne dass jemand sie in `Makefile:108` einträgt, baut `make` nach deren Änderung nicht neu. Der Test läuft dann gegen eine veraltete Bibliothek. Eine neue Linker-Einstellung muss an drei Stellen stehen. Vorschlag: Die VRAM-Bibliothek kommt in das Schema (`PROGRAM`, mit eigener Exportliste), die gemeinsamen Linker-Einstellungen in eine Variable. Aufwand klein. Risiko gering, `make test` baut und prüft sie. Beleg: `Makefile:7`, `Makefile:89`, `Makefile:107`, `Makefile:108`, `Makefile:110`, `tests/vram-hook-test.sh:13`.
 
 ### 8. Kleine Hilfen der Tests sind weiter doppelt, eine mehr als zuvor (offen aus dem letzten Audit, Fund 4)
+Behoben: #94
 `tests/expect.h` bietet die Prüffunktion der Tests. Drei Tests haben trotzdem eine eigene Fassung, der neue `vram-rule-test` kam dazu. Die Funktion `tempBase` für Testordner steht weiter zweimal, mit gleichem Kommentar. Den AAC-Teil des alten Funds übernimmt hier Fund 2.
 
 Wer die Ausgabe der Tests ändert, muss alle Kopien finden. Vorschlag: `tempBase` in eine gemeinsame Datei in `tests/`, die drei Tests auf `expect.h`. Aufwand klein. Risiko keines. Beleg: `tests/vram-rule-test.cpp:10`, `tests/nraw-curves-test.cpp:10`, `tests/nraw-decision-test.cpp:13`, `tests/plugin-conf-test.cpp:24`, `tests/wine-hold-test.cpp:26`.
