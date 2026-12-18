@@ -24,7 +24,7 @@ Resolve shares the graphics card: renders with the NVIDIA encoder and the Corrid
 - Building from source: `make LDFLAGS=…` dropped the main library's export list.
 
 #### Note
-- The room on the card needs klecks-key's current version (its main branch, from 18.12.2026); with an older one, CorridorKey and the encoder get no room and Resolve works as before.
+- The room on the card needs klecks-key's current version (its main branch, from 18.12.2026); with an older one, CorridorKey gets no room and klecks-key's model does not leave the card for the encoder.
 - Tested with DaVinci Resolve Studio 21.2.2.
 - With the encoder's room, Resolve has 1.5 GB less on the card also when it is not rendering.
 - Keying continuously while an 8K render runs can still stop a render now and then.
@@ -50,7 +50,7 @@ Resolve teilt die Grafikkarte: Renders mit dem NVIDIA-Encoder und das Keying-Plu
 - Bauen aus dem Quelltext: `make LDFLAGS=…` verwarf die Exportliste der Hauptbibliothek.
 
 #### Hinweis
-- Der Platz auf der Karte braucht die aktuelle Fassung von klecks-key (Zweig main, Stand 18.12.2026); mit einer älteren bekommen CorridorKey und der Encoder keinen Platz, Resolve arbeitet wie bisher.
+- Der Platz auf der Karte braucht die aktuelle Fassung von klecks-key (Zweig main, Stand 18.12.2026); mit einer älteren bekommt CorridorKey keinen Platz, und klecks-keys Modell räumt die Karte nicht für den Encoder.
 - Getestet mit DaVinci Resolve Studio 21.2.2.
 - Durch den Platz für den Encoder hat Resolve 1,5 GB weniger auf der Karte, auch wenn es nicht rendert.
 - Wird während eines 8K-Renders ununterbrochen gekeyt, kann ein Render noch vereinzelt abbrechen.
