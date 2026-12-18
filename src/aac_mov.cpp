@@ -229,8 +229,9 @@ int wrappedMain(int argc, char **argv, char **env)
 void resolveVstAacPrepare(void *decoder, void *context, int codec)
 {
     field<int>(context, kContextFlags2) |= kFlag2SkipManual;
-    if (field<void *>(context, kContextExtradata))
+    if (field<void *>(context, kContextExtradata)) {
         return;
+    }
 
     void *source = *reinterpret_cast<void **>(static_cast<uint8_t *>(decoder) + 8);
     using Extension = bool (*)(void *, ByteVector *);

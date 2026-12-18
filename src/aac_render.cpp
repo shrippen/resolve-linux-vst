@@ -42,8 +42,9 @@ void addAacConfig(void *format)
         }
         using Alloc = void *(*)(size_t);
         static auto avMallocz = reinterpret_cast<Alloc>(dlsym(RTLD_DEFAULT, "av_mallocz"));
-        if (!storeExtradata(par, kParExtradata, kParExtradataSize, avMallocz, asc, sizeof asc))
+        if (!storeExtradata(par, kParExtradata, kParExtradataSize, avMallocz, asc, sizeof asc)) {
             continue;
+        }
         field<int>(par, kParProfile) = kProfileAacLow;
         logMessage("AAC: Spur %u ohne AudioSpecificConfig, ergänzt: %02x%02x (AAC-LC, %d Hz, %d Kanäle)", i, asc[0],
                    asc[1], rate, channels);
