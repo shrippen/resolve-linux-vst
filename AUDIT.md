@@ -20,6 +20,7 @@ Grenzen dieses Audits: Der Code ist gelesen, nicht vollständig getestet. Gebaut
 ## Funde
 
 ### 1. Die Namen der Funktionen, die in Resolves eigener Liste ersetzt werden, stehen an bis zu vier Stellen
+Behoben: #90
 Für AAC beim Rendern und für den Platz des Encoders tauscht die Bibliothek fünf Funktionen in Resolves Liste eingebundener Funktionen aus: `dlopen`, `__xstat`, `readdir`, `opendir` und `dlsym`. Ihre Namen stehen als Text im jeweiligen Teil und ein zweites Mal von Hand im Prüfwerkzeug `resolve-linux-vst check`. Die drei Speicherfunktionen von CUDA (`cudaMalloc` und zwei weitere) stehen sogar vierfach: in `sites.h`, in `vram.map`, als Funktionen in `vram_reserve.cpp` und noch einmal von Hand im Prüfwerkzeug. Für Qt und den Scanner hatte das vorletzte Audit genau das bemängelt. Seitdem stehen deren Namen einmal in `sites.h`, und das Prüfwerkzeug liest sie von dort.
 
 Wer eine weitere Funktion austauscht, etwa `readdir64`, muss das Prüfwerkzeug von Hand nachziehen. Vergisst er es, meldet `check` nach einem Resolve-Update „alles passt“, obwohl der Export still ausfällt. Vorschlag: Die Namen kommen als Listen nach `sites.h`. Die Teile und das Prüfwerkzeug nehmen sie von dort, das Prüfwerkzeug geht die CUDA-Namen über `kVramFunctions` durch. Aufwand klein. Risiko gering, `sites-test` und `aac-export-test` sind da. Beleg: `src/aac_export.cpp:395`, `src/aac_export.cpp:398`, `src/vram_encoder.cpp:136`, `tools/resolve-check.cpp:190`, `tools/resolve-check.cpp:199`, `src/sites.h:127`, `src/vram.map:5`, `src/vram_reserve.cpp:467`.
