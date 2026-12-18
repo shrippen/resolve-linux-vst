@@ -16,6 +16,7 @@
 #include <dlfcn.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstring>
@@ -394,13 +395,22 @@ __attribute__((constructor)) void offerExport()
     if (!isResolveMain() || switchedOff("RESOLVE_LINUX_VST_AAC")) {
         return;
     }
-    // Ersatz in der Reihenfolge von kAacImports: resolve-check prüft so, was ausgetauscht wird.
-    void *const replacements[] = {reinterpret_cast<void *>(&openLibrary), reinterpret_cast<void *>(&statFile),
-                                  reinterpret_cast<void *>(&readDir), reinterpret_cast<void *>(&openDir)};
-    static_assert(std::size(replacements) == std::size(kAacImports), "one replacement per name in kAacImports");
+    // Ersatz je Name aus kAacImports, über den Namen zugeordnet: resolve-check prüft dieselbe Liste.
+    struct Swap {
+        const char *name;
+        void *with;
+    };
+    const Swap swaps[] = {{kImpDlopen, reinterpret_cast<void *>(&openLibrary)},
+                          {kImpStat, reinterpret_cast<void *>(&statFile)},
+                          {kImpReaddir, reinterpret_cast<void *>(&readDir)},
+                          {kImpOpendir, reinterpret_cast<void *>(&openDir)}};
+    static_assert(std::size(swaps) == std::size(kAacImports), "one replacement per name in kAacImports");
     bool ok = true;
     for (size_t i = 0; ok && i < std::size(kAacImports); ++i) {
-        ok = replaceImport(kAacImports[i], replacements[i]);
+        const Swap *swap = std::find_if(std::begin(swaps), std::end(swaps), [&](const Swap &each) {
+            return std::strcmp(each.name, kAacImports[i]) == 0;
+        });
+        ok = swap != std::end(swaps) && replaceImport(swap->name, swap->with);
     }
     if (!ok) {
         logMessage("AAC-Export: Resolve bindet die Dateifunktionen anders ein, kein AAC beim Rendern");
