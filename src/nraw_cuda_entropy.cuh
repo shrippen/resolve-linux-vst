@@ -30,14 +30,13 @@ constexpr int MAX_GCLI = NRAW_GPU_MAX_GCLI;
 constexpr int GCLI_CLAMP = MAX_GCLI + 1;
 constexpr int MAX_CODE = 254;     // größere Codes sind ohnehin Müll (GCLI wird begrenzt)
 constexpr int FQ_SHIFT = NRAW_GPU_FQ_SHIFT;
-constexpr int KINDS = NRAW_GPU_KINDS;
 constexpr int CHAINS = NRAW_GPU_CHAINS;
 constexpr unsigned RAW_FLAG = 0x80;
 
 // Bits des Prüfworts.
 enum Flag : int {
     F_EXTENT = 1,   // Paketkopf: Raw-Modus oder Länge außerhalb des Precincts
-    F_LAYOUT = 2,   // Aufbau passt nicht zu den Tabellen
+    F_LAYOUT = 2,   // Aufbau passt nicht zu den Tabellen (frei gehalten: Bit 2 der Reihe)
     F_CODES = 4,    // zu wenige Codes im Zählteil
     F_CNT_REST = 8, // Rest des Zählteils nicht 0..7 Bit
     F_GCLI = 16,    // GCLI über 18
