@@ -35,6 +35,7 @@ FFmpeg ist die Bibliothek, mit der Resolve Ton liest und schreibt. Die Bibliothe
 Bringt Resolve ein neues FFmpeg, soll `ffmpeg60.h` die eine Stelle sein, die man anpasst. Heute muss man außerdem drei Ablageschritte und eine Formattabelle finden. Vorschlag: `field` und eine Funktion zum Ablegen der Spurbeschreibung kommen nach `ffmpeg60.h` oder in eine kleine Datei daneben. Die Formatnummern werden dort Konstanten, `aac_export.cpp` nimmt die Kennung aus `sound_rule.h`. Aufwand klein. Risiko mittel: Die reinen Regeln haben Tests (`sound-rule-test`, `aac-test`). Ob Import, MKV-Ton und Rendern danach noch gehen, zeigt nur ein Versuch in Resolve. Beleg: `src/aac_encoder.cpp:16`, `src/aac_render.cpp:24`, `src/sound_mkv.cpp:267`, `src/aac_mov.cpp:233`, `src/aac_mov.cpp:268`, `src/aac_render.cpp:50`, `src/sound_mkv.cpp:344`, `src/sound_rule.h:57`, `src/ffmpeg60.h:34`, `src/sound_rule.h:22`, `src/aac_export.cpp:39`.
 
 ### 3. Die Datei mit den alten DPI-Werten wird weiter nach zwei Regeln gelesen (offen aus dem letzten Audit, Fund 2)
+Behoben: #89
 Die Wine-DPI ist die Bildschirmauflösung, die Wine einem Windows-Plugin meldet. Den Wert vor Resolve merkt sich die Bibliothek in einer Datei, ein Werkzeug stellt ihn danach wieder her. Bibliothek und Werkzeug gehen die Datei mit zwei verschiedenen Schleifen durch. Die beiden widersprechen sich weiterhin in zwei Fällen:
 
 - **Die letzte Zeile ist nicht abgeschlossen:** Die Bibliothek hält den Wert für gemerkt, das Werkzeug übergeht ihn. Der alte Wert kommt dann nicht zurück.
