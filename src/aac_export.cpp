@@ -29,6 +29,7 @@
 #include "log.h"
 #include "patch.h"
 #include "process.h"
+#include "sound_rule.h"
 
 namespace {
 
@@ -36,7 +37,6 @@ constexpr uint8_t kPluginUuid[16] = {0x3e, 0x0b, 0x8a, 0x51, 0x7d, 0x2c, 0x4e, 0
 constexpr uint8_t kCodecUuid[16] = {0xb7, 0x15, 0xd4, 0x6e, 0x08, 0xf3, 0x47, 0xa9, 0x8c, 0x3d, 0x5b, 0x92, 0xe6, 0x7a, 0x11, 0xc8};
 constexpr const char *kPluginName = "resolve-linux-vst";
 constexpr const char *kCodecName = "AAC";
-constexpr uint32_t kFourccAac = 0x61616320;
 constexpr uint32_t kFourccEsds = 0x65736473;
 
 constexpr const char *kBitRateKey = "resolve_linux_vst_aac_kbps";

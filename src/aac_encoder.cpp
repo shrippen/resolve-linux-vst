@@ -10,16 +10,6 @@
 #include "ffmpeg60.h"
 #include "log.h"
 
-namespace {
-
-template <typename T>
-T &field(void *base, size_t offset)
-{
-    return *reinterpret_cast<T *>(static_cast<uint8_t *>(base) + offset);
-}
-
-} // namespace
-
 // avcodec_* aus der zweiten Bibliothek, der Rest aus Resolves libavutil (für beide dieselbe).
 struct AacFfmpeg {
     const void *(*findEncoder)(int);

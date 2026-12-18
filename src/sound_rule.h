@@ -57,16 +57,16 @@ struct SampleKind {
 inline bool sampleKind(int format, SampleKind *out)
 {
     switch (format) {
-    case 1: // s16
-    case 6: // s16p
+    case kSampleS16:
+    case kSampleS16Planar:
         *out = {16, false};
         return true;
-    case 2: // s32
-    case 7: // s32p
+    case kSampleS32:
+    case kSampleS32Planar:
         *out = {24, false};
         return true;
-    case 3: // flt
-    case 8: // fltp
+    case kSampleFloat:
+    case kSampleFloatPlanar:
         *out = {32, true};
         return true;
     default:

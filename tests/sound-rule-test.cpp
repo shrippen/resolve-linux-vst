@@ -4,6 +4,7 @@
 #include "../src/sound_rule.h"
 #include "expect.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -115,11 +116,36 @@ void testLayout()
 
 } // namespace
 
+// Die Spurbeschreibung landet als Kopie mit Auffüllung im FFmpeg-Speicher, Zeiger und Länge an
+// den Offsets (wie der alte Code in Import, Render und MKV sie setzte).
+void *testMallocz(size_t size)
+{
+    return calloc(1, size);
+}
+
+void testStore()
+{
+    uint8_t object[0x70] = {};
+    const uint8_t data[] = {0x12, 0x10, 0x56};
+    expect(storeExtradata(object, kContextExtradata, kContextExtradataSize, testMallocz, data, sizeof data), "Ablegen");
+    const auto *copy = field<const uint8_t *>(object, kContextExtradata);
+    expect(copy && memcmp(copy, data, sizeof data) == 0, "Kopie gleich");
+    expect(field<int>(object, kContextExtradataSize) == int(sizeof data), "Länge gesetzt");
+    expect(copy && copy != data && copy[3] == 0 && copy[kInputPadding + 2] == 0, "Auffüllung genullt");
+    free(const_cast<uint8_t *>(copy));
+
+    uint8_t empty[0x70] = {};
+    expect(!storeExtradata(empty, kContextExtradata, kContextExtradataSize, nullptr, data, sizeof data), "ohne Speicher false");
+    expect(field<void *>(empty, kContextExtradata) == nullptr && field<int>(empty, kContextExtradataSize) == 0,
+           "ohne Speicher unberührt");
+}
+
 int main()
 {
     testFormats();
     testSamples();
     testExtradata();
+    testStore();
     testShift();
     testSilence();
     testSettle();

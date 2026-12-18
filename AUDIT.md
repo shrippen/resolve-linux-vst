@@ -25,6 +25,7 @@ Für AAC beim Rendern und für den Platz des Encoders tauscht die Bibliothek fü
 Wer eine weitere Funktion austauscht, etwa `readdir64`, muss das Prüfwerkzeug von Hand nachziehen. Vergisst er es, meldet `check` nach einem Resolve-Update „alles passt“, obwohl der Export still ausfällt. Vorschlag: Die Namen kommen als Listen nach `sites.h`. Die Teile und das Prüfwerkzeug nehmen sie von dort, das Prüfwerkzeug geht die CUDA-Namen über `kVramFunctions` durch. Aufwand klein. Risiko gering, `sites-test` und `aac-export-test` sind da. Beleg: `src/aac_export.cpp:395`, `src/aac_export.cpp:398`, `src/vram_encoder.cpp:136`, `tools/resolve-check.cpp:190`, `tools/resolve-check.cpp:199`, `src/sites.h:127`, `src/vram.map:5`, `src/vram_reserve.cpp:467`.
 
 ### 2. Der Zugriff auf Resolves FFmpeg ist dreimal gebaut
+Behoben: #88
 FFmpeg ist die Bibliothek, mit der Resolve Ton liest und schreibt. Die Bibliothek greift ohne FFmpegs eigene Dateien auf deren Daten zu, über feste Abstände, die einmal in `ffmpeg60.h` stehen. Um diese Abstände herum ist aber vieles mehrfach da:
 
 - **Feldzugriff:** Die kleine Hilfe `field`, die einen Wert an einem Abstand liest, steht gleich gebaut in drei Dateien. `aac_mov.cpp` rechnet dasselbe noch von Hand.
