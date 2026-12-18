@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <string>
 
-#include "elf.h"
+#include "elf_file.h"
 
 // AAC in MP4/MOV (aac_mov.cpp): Weiche des QuickTime-Lesers, Öffnen des FFmpeg-Decoders und
 // die Tabelle FourCC → AVCodecID.

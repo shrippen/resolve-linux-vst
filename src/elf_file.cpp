@@ -1,6 +1,6 @@
 // Programmdateien lesen (siehe elf.h).
 
-#include "elf.h"
+#include "elf_file.h"
 
 #include <elf.h>
 #include <fcntl.h>

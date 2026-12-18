@@ -7,13 +7,6 @@
 
 #include "sites.h"
 
-#include <elf.h>
-#include <fcntl.h>
-#include <link.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include <cstdio>
 #include <algorithm>
 #include <cstdlib>

@@ -1,7 +1,5 @@
 #include "patch.h"
 
-#include <elf.h>
-#include <link.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -9,7 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "elf.h"
+#include "elf_file.h"
 #include "log.h"
 #include "sites.h"
 
