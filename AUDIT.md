@@ -43,6 +43,7 @@ Die Wine-DPI ist die Bildschirmauflösung, die Wine einem Windows-Plugin meldet.
 Seit dem letzten Audit hat sich der Code nicht geändert. Wer das Format ändert, muss beide Schleifen kennen. Vorschlag: Eine Funktion zerlegt die Datei in gültige Einträge, beide Seiten benutzen sie. Das ändert das Verhalten, also ein eigener PR. Aufwand klein. Risiko gering, ein Test ist da und muss mit geändert werden. Beleg: `src/wine_restore.h:75`, `src/wine_restore.h:80`, `src/wine_restore.h:99`, `src/wine_restore.h:104`, `tools/wine-dpi-restore.cpp:44`, `tests/wine-restore-test.cpp:79`.
 
 ### 4. Eine Zahl der Grafikkarten-Bibliothek steht weiter in zwei Dateien (offen aus dem letzten Audit, Fund 3)
+Behoben: #91
 Die Grafikkarte rechnet beim N-RAW-Dekodieren in Gruppen von 256 gleichzeitigen Arbeitern. Diese Zahl steht im steuernden Teil und im Programm für die Karte. Verbunden sind beide Stellen nur durch einen Kommentar.
 
 Wer die Zahl nur an einer Stelle ändert, baut ohne Fehlermeldung eine Bibliothek, die Teile des Bildes falsch rechnet. Vorschlag: Die Zahl kommt nach `nraw_gpu.h`, wo die übrigen gemeinsamen Zahlen schon stehen. Aufwand klein. Risiko gering, prüfbar mit `make nraw-test` auf dem Rechner des Eigentümers. Beleg: `src/nraw_cuda.cpp:46`, `src/nraw_cuda.cpp:530`, `src/nraw_cuda.cpp:532`, `src/nraw_cuda_entropy.cuh:19`.
