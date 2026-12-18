@@ -45,6 +45,7 @@ enum NrawGpuKind { NRAW_GPU_LOW, NRAW_GPU_HIGH, NRAW_GPU_ONE, NRAW_GPU_KINDS };
 #define NRAW_GPU_PLANE_SETS 8  // Ebenen auf der Karte und im Arbeitsspeicher der CPU
 #define NRAW_GPU_PKT_HDR 7     // Bytes des Paketkopfs
 #define NRAW_GPU_SIG_RUN 8     // Gruppen je Signifikanz-Bit
+#define NRAW_GPU_BLOCK 256     // Threads je Block der Entropie-Kernel (Codes, Coefs)
 #define NRAW_GPU_FQ_SHIFT 4
 #define NRAW_GPU_MAX_GCLI 18   // Bw
 #define NRAW_GPU_PACKET_K2A 2  // K2 Zeile 0

@@ -16,7 +16,7 @@
 
 namespace {
 
-constexpr int BLOCK = 256;
+constexpr int BLOCK = NRAW_GPU_BLOCK;
 constexpr int WARP = 32;
 constexpr int SLICE_PRECS = NRAW_GPU_SLICE_PRECS;
 constexpr int PACKETS = NRAW_GPU_PACKETS;
