@@ -4,7 +4,7 @@ override CXXFLAGS += -std=c++17 -fPIC -fvisibility=hidden -fno-exceptions -fno-r
 # VST3-Schnittstellen von Steinberg (MIT), Submodul: git submodule update --init
 VST3     := third_party/vst3_pluginterfaces
 VST3INC   = -I$(BUILD)/include
-# Linker settings of every shared library here; each one adds its own export list (MAP_<N>).
+# Linker-Einstellungen aller Bibliotheken; die im Schema bringen ihre Exportliste mit (MAP_<N>).
 SOFLAGS  := -pthread -shared -Wl,-z,defs -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL
 LDLIBS   += -ldl
 
@@ -14,7 +14,7 @@ VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.c
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
 SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
 
-# Programme ohne -fPIC (alles außer der Bibliothek)
+# Programme ohne -fPIC (alles außer den Bibliotheken)
 CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
 
 # Ein Programm = eine Objektdatei je Quelle unter $(BUILD)/obj/<Name>/, jedes Programm mit
@@ -98,7 +98,7 @@ $(BUILD)/include/pluginterfaces:
 	@mkdir -p $(BUILD)/include
 	ln -sfn $(abspath $(VST3)) $@
 
-# Die Bibliothek: mit -fPIC, versteckten Symbolen und Exportliste.
+# Die Hauptbibliothek: mit -fPIC, versteckten Symbolen und Exportliste.
 SRC_libresolve-linux-vst.so := $(SOURCES)
 FLAGS_libresolve-linux-vst.so := $(VST3INC) -pthread
 LIBS_libresolve-linux-vst.so := $(LDLIBS)
