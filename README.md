@@ -56,7 +56,7 @@ The installer downloads the latest release from GitHub (checksum verified), inst
 installation with `resolve-linux-vst check`.
 
 Requirements: Linux on x86_64, DaVinci Resolve in `/opt/resolve` (otherwise set `RESOLVE_BIN`),
-`nm` (binutils) and `awk`. Optional: [yabridge](https://github.com/robbert-vdh/yabridge) for
+`nm` (binutils), `awk` and `sha1sum`. Optional: [yabridge](https://github.com/robbert-vdh/yabridge) for
 Windows plug-ins, [Carla](https://kx.studio/Applications:Carla) for LV2 and CLAP.
 
 Options: `install.sh --version 2.1.0`, `--prefix DIR`, `--uninstall`.
@@ -77,7 +77,7 @@ cd resolve-linux-vst
 Or run it straight from the checkout without installing: `./start.sh` builds what is missing and
 starts Resolve. Make targets: `all`, `aac` (downloads FFmpeg 6.0 and builds the AAC and Opus library),
 `test`, `install`/`uninstall` (`PREFIX=…`), `dist`, `editor-test`, `plugin-test` (iZotope and
-Waves through yabridge, local only).
+Waves through yabridge, local only). Parts and layers: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 </details>
 
@@ -102,7 +102,7 @@ Deliver page to render it.
 
 | Kind | Searched in |
 |---|---|
-| VST2 (native) | `~/.vst`, `~/.lxvst`, `/usr/local/lib/vst`, `/usr/lib/vst` (or `$VST_PATH`) |
+| VST2 (native) | `~/.vst`, `~/.lxvst`, `/usr/local/lib/vst`, `/usr/local/lib/lxvst`, `/usr/lib/vst`, `/usr/lib/lxvst` (or `$VST_PATH`) |
 | VST2 (Windows, yabridge) | `~/.vst/yabridge` (yabridge's default VST2 target) |
 | VST3 (native and yabridge) | `~/.vst3`, `/usr/local/lib/vst3`, `/usr/lib/vst3` (or `$VST3_PATH`) |
 
@@ -322,6 +322,10 @@ curl -fsSL https://raw.githubusercontent.com/shrippen/resolve-linux-vst/main/ins
 
 Your settings stay in `~/.config/resolve-linux-vst`, `~/.local/share/resolve-linux-vst` and
 `~/.local/state/resolve-linux-vst`. Remove the VST path from Resolve's preferences.
+
+## Changes
+
+Release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
