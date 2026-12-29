@@ -363,7 +363,7 @@ Tangent Ripple ──hidraw──► ripple_panel.cpp ──socket──► Reso
 | 1024 | 0 | after connecting: 0, number of panels (32 bit each) |
 | 3 key | code of the key | 1; releasing sends nothing |
 | 4 dial | `0x1310` + ball | movement (16 bit) |
-| 5 ball | `0x1300` + ball | x, y (16 bit each, down +) |
+| 5 ball | `0x1300` + ball | x (left +), y (up +), 16 bit each |
 | 10 status | `0x3000` | Resolve asks, the panel answers with four 16-bit values, 0 = fine |
 
 The **entry in the preferences** comes from `QComboBox::insertItem`, which Resolve calls for every

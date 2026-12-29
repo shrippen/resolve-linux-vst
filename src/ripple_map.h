@@ -75,7 +75,7 @@ inline std::string statusPacket()
 
 // Ein Bericht als Pakete, leer wenn sich nichts bewegt. held: Tasten des letzten Berichts, denn
 // Resolve bekommt nur das Drücken.
-// Beispiel: linker Ball 5 nach rechts, 2 nach oben → Ball 0x1300, x 5, y -2.
+// Beispiel: linker Ball 5 nach rechts, 2 nach oben → Ball 0x1300, x -5, y 2.
 inline std::string rippleToPanel(const uint8_t *report, uint8_t &held)
 {
     std::string out;
@@ -90,8 +90,8 @@ inline std::string rippleToPanel(const uint8_t *report, uint8_t &held)
 
     for (size_t unit = 0; unit < kRippleUnits; unit++) {
         const uint8_t *raw = report + 1 + unit * kRippleUnitSize;
-        // Resolve zählt y nach unten.
-        const int16_t ball[2] = {int8_t(raw[0]), int16_t(-int8_t(raw[1]))};
+        // Resolve zählt x nach links (in Resolve ausprobiert).
+        const int16_t ball[2] = {int16_t(-int8_t(raw[0])), int8_t(raw[1])};
         if (ball[0] || ball[1]) {
             appendPacket(out, kPanelBall, uint16_t(kBallControl + unit), ball, sizeof ball);
         }

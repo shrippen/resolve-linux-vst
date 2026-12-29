@@ -51,11 +51,11 @@ bool arrives(int fd, const std::string &want)
 void testMapping()
 {
     expect(one({}).empty(), "Ruhe: kein Paket");
-    expect(one({0, 5, 2}) == packet(5, 0x1300, {5, -2}), "linker Ball rechts oben");
-    expect(one({0, 0, 0, 0, 0x81, 0x80}) == packet(5, 0x1301, {-127, 128}), "mittlerer Ball, Grenzwerte");
+    expect(one({0, 5, 2}) == packet(5, 0x1300, {-5, 2}), "linker Ball rechts oben");
+    expect(one({0, 0, 0, 0, 0x81, 0x80}) == packet(5, 0x1301, {127, -128}), "mittlerer Ball, Grenzwerte");
     expect(one({0, 0, 0, 0xf5}) == packet(4, 0x1310, {-11}), "linker Regler");
     expect(one({0, 0, 0, 0, 0, 0, 3}) == packet(4, 0x1311, {3}), "mittlerer Regler");
-    expect(one({0, 0, 0, 0, 0, 0, 0, 1, 0, 2}) == packet(5, 0x1302, {1, 0}) + packet(4, 0x1312, {2}), "rechts Ball und Regler");
+    expect(one({0, 0, 0, 0, 0, 0, 0, 1, 0, 2}) == packet(5, 0x1302, {-1, 0}) + packet(4, 0x1312, {2}), "rechts Ball und Regler");
     expect(one({0x81}) == packet(3, 0x2294, {1}) + packet(3, 0x2240, {1}), "A und B");
 }
 
@@ -126,7 +126,7 @@ int callPanel(const std::string &path)
 void testPanel()
 {
     const std::string path = tempBase() / ("ripple-test-" + std::to_string(getpid()));
-    const std::string init = packet(1024, 0, {0, 0, 1, 0}), moved = packet(5, 0x1300, {5, -2});
+    const std::string init = packet(1024, 0, {0, 0, 1, 0}), moved = packet(5, 0x1300, {-5, 2});
     const uint8_t report[kRippleReport] = {0, 5, 2};
     const int stop = eventfd(0, 0);
     int ripple = plugIn();
