@@ -24,6 +24,8 @@ constexpr uint32_t kFourccEac3 = 0x65632d33; // 'ec-3'
 constexpr uint32_t kFourccOpus = 0x4f707573; // 'Opus'
 constexpr uint32_t kFourccDts = 0x64747320;  // 'dts '
 constexpr uint32_t kFourccMp2 = 0x6d703220;  // 'mp2 '
+constexpr uint32_t kFourccMp3 = 0x2e6d7033;  // '.mp3', in Resolves Tabelle schon enthalten
+constexpr uint32_t kFourccFlac = 0x666c6163; // 'flac', in Resolves Tabelle schon enthalten
 constexpr uint32_t kFourccAlac = 0x616c6163; // 'alac', in Resolves Tabelle schon enthalten
 
 constexpr SoundFormat kSoundFormats[] = {

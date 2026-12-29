@@ -48,6 +48,7 @@ EXTRA_ripple-test := src/ripple_panel.cpp src/log.cpp
 FLAGS_ripple-test := -pthread
 EXTRA_sites-test := src/elf_file.cpp src/sites.cpp
 EXTRA_patch-test := src/patch.cpp src/log.cpp src/elf_file.cpp src/sites.cpp
+LIBS_sound-rule-test := -ldl
 LIBS_patch-test := -ldl
 EXTRA_aac-export-test := src/patch.cpp src/log.cpp src/elf_file.cpp src/sites.cpp
 LIBS_aac-export-test := -ldl

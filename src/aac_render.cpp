@@ -40,9 +40,7 @@ void addAacConfig(void *format)
                        profile, rate, channels);
             continue;
         }
-        using Alloc = void *(*)(size_t);
-        static auto avMallocz = reinterpret_cast<Alloc>(dlsym(RTLD_DEFAULT, "av_mallocz"));
-        if (!storeExtradata(par, kParExtradata, kParExtradataSize, avMallocz, asc, sizeof asc)) {
+        if (!storeExtradata(par, kParExtradata, kParExtradataSize, asc, sizeof asc)) {
             continue;
         }
         field<int>(par, kParProfile) = kProfileAacLow;

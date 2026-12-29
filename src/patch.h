@@ -65,6 +65,11 @@ bool replaceImport(const char *name, void *replacement);
 // geladene Bibliothek.
 void *originalOf(const char *name, const char *library);
 
+// libc++ std::vector<uint8_t>.
+struct ByteVector {
+    uint8_t *begin, *end, *capacity;
+};
+
 // libc++ __tree_node<pair<const K, int>> und std::map: begin, end_node (nur left = Wurzel),
 // size. K ist uint32_t (AAC) oder int (Kategorien des Laders); beide 4 Byte, gleiche Bits. Der Schlüssel liegt ab 0x1c, der Wert ab 0x20; stimmt das nicht mehr,
 // bricht der Bau ab.
