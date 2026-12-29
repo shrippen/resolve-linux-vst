@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <initializer_list>
 #include <vector>
 
@@ -252,6 +253,25 @@ void testMkvSites()
     expect(!findMkvSites(twice.image(), &s, &error), "MKV: doppelte Stelle abgelehnt");
 }
 
+// Importe und Symbole aus der eigenen Programmdatei; abgeschnitten liefert sie nichts.
+void testElfFile()
+{
+    const ElfFile self("/proc/self/exe");
+    expect(self.imports("mmap", "GLIBC_2.2.5"), "Import mit Version gefunden");
+    expect(!self.imports("mmap", "GLIBC_9.9"), "andere Version abgelehnt");
+    expect(!self.imports("gibt_es_nicht", "GLIBC_2.2.5"), "fremder Name abgelehnt");
+    expect(self.symbol("main") != 0 && self.symbol("gibt_es_nicht") == 0, "Symbol nach Namen");
+
+    const std::string cut = "build/sites-test-cut";
+    std::filesystem::copy_file("/proc/self/exe", cut, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::resize_file(cut, std::filesystem::file_size(cut) - 1);
+    const ElfFile broken(cut.c_str());
+    expect(broken.ok() && !broken.imports("mmap", "GLIBC_2.2.5") && broken.symbol("main") == 0
+               && broken.importSlot("mmap") == 0,
+           "abgeschnittene Datei liefert nichts");
+    std::filesystem::remove(cut);
+}
+
 int main()
 {
     testAc3Sites();
@@ -259,6 +279,7 @@ int main()
     testVramSites();
     testNrawSites();
     testScannerSymbols();
+    testElfFile();
     const Code code = buildCode();
     AacSites s;
     std::string error;
