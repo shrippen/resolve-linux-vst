@@ -118,9 +118,9 @@ constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6
 constexpr const char *kQtVersion = RESOLVE_QT_VERSION;
 constexpr const char *kQtVersionText = "This is the QtCore library version Qt " RESOLVE_QT_VERSION " ";
 
-// Füllt Auswahllisten: Resolve ruft sie über die PLT (ripple.cpp, resolve-check).
+// Füllt Auswahllisten: in Resolves Importtabelle ausgetauscht (ripple.cpp, resolve-check).
 constexpr const char *kSymInsertItem = "_ZN9QComboBox10insertItemEiRK5QIconRK7QStringRK8QVariant";
-// Dienst für Blackmagics Bedienpulte in libDaVinciPanels.so, ebenso (ripple.cpp).
+// Dienst für Blackmagics Bedienpulte in libDaVinciPanels.so: Resolve ruft ihn über die PLT.
 constexpr const char *kSymRunPanel = "_Z22BMD_DVP_RunPanelDaemoniPPc";
 constexpr const char *kSymStopPanel = "_Z23BMD_DVP_StopPanelDaemonv";
 
@@ -147,18 +147,6 @@ bool findQt(T &f, const char *name)
 {
     f = reinterpret_cast<T>(dlsym(RTLD_DEFAULT, name));
     return f != nullptr;
-}
-
-// Qts eigene Fassung einer Funktion, die die Bibliothek ersetzt. Resolve lädt Qt global, dort findet
-// RTLD_NEXT sie. Programme, die das Preload erben und Qt erst mit dlopen laden (Python mit PyQt5),
-// haben es nicht global: dann die schon geladene Bibliothek.
-inline void *nextQt(const char *name, const char *library)
-{
-    if (void *f = dlsym(RTLD_NEXT, name)) {
-        return f;
-    }
-    void *loaded = dlopen(library, RTLD_LAZY | RTLD_NOLOAD);
-    return loaded ? dlsym(loaded, name) : nullptr;
 }
 
 // Symbole im VstScanner (.symtab des Executables), die die Bibliothek umleitet oder braucht.

@@ -138,7 +138,13 @@ bool servePanel(const char *path, int stop, OpenDevice open)
 
     while (true) {
         pollfd fds[] = {{stop, POLLIN, 0}, {server, POLLIN, 0}};
-        if ((poll(fds, 2, -1) < 0 && errno != EINTR) || fds[0].revents) {
+        if (poll(fds, 2, -1) < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            break;
+        }
+        if (fds[0].revents) {
             break;
         }
         const int app = accept4(server, nullptr, nullptr, SOCK_CLOEXEC);

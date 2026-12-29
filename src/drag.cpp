@@ -86,10 +86,17 @@ void fixPosition(const QtApi &qt, const void *drag, void *event)
     memcpy(field, pos, sizeof pos);
 }
 
-// Qts eigene Funktion.
+// Qts eigene Funktion. Resolve lädt Qt global, dort findet RTLD_NEXT sie. Programme, die das
+// Preload erben und Qt erst mit dlopen laden (Python mit PyQt5), haben es nicht global: dann die
+// schon geladene Bibliothek.
 void *original()
 {
-    void *f = nextQt(kSymDragFilter, "libQt5Gui.so.5");
+    if (void *f = dlsym(RTLD_NEXT, kSymDragFilter)) {
+        return f;
+    }
+
+    void *gui = dlopen("libQt5Gui.so.5", RTLD_LAZY | RTLD_NOLOAD);
+    void *f = gui ? dlsym(gui, kSymDragFilter) : nullptr;
     if (!f) {
         logMessage("Ziehen: Qts eigene Funktion fehlt, Ziehen geht hier nicht");
     }

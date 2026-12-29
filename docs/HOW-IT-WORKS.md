@@ -367,7 +367,8 @@ Tangent Ripple ──hidraw──► ripple_panel.cpp ──socket──► Reso
 | 10 status | `0x3000` | Resolve asks, the panel answers with four 16-bit values, 0 = fine |
 
 The **entry in the preferences** comes from `QComboBox::insertItem`, which Resolve calls for every
-panel. After "Tangent Devices Element" the library inserts "Tangent Devices Ripple" with the number
+panel. The library swaps it in Resolve's import table only, so other programs that inherit the preload
+keep Qt's own. After "Tangent Devices Element" the library inserts "Tangent Devices Ripple" with the number
 of the Micro Color Panel, because Resolve stores only that number. So that Resolve shows the Ripple as
 the stored one, the Micro Color Panel gets the number plus a quarter: not equal, but rounded to the
 same number when chosen.
@@ -436,7 +437,7 @@ asks for something else, so it has taken another path: that is why there is only
 | `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
 | Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale and automatic Wine DPI then use the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
 | `BMD_DVP_RunPanelDaemon`, `BMD_DVP_StopPanelDaemon` | dynamic symbols (PLT) | Blackmagic renames them or changes the protocol; the Ripple then does nothing |
-| `QComboBox::insertItem` | dynamic symbol (PLT) | Resolve ships Qt 6 or renames the Micro Color Panel or Tangent's Element; "Tangent Devices Ripple" is then not listed |
+| `QComboBox::insertItem` | import table of `resolve` | Resolve ships Qt 6 or renames the Micro Color Panel or Tangent's Element; "Tangent Devices Ripple" is then not listed |
 | `cudaMalloc`, `cudaMallocArray`, `cudaMalloc3DArray` | dynamic symbols, version `libcudart.so.12`, and the instructions after their calls in `resolve` (`findVramSites`) | Resolve ships another CUDA major version (the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht`) or the compiler generates that code differently (`VRAM: Aufruf in Resolve nicht gefunden`); then nothing is refused and the card stays full |
 | `dlsym` in `resolve`, and through it `NvEncodeAPICreateInstance` and `cuMemAllocPitch_v2` (room for the encoder) | dynamic symbol (PLT); positions of `nvEncOpenEncodeSessionEx` and `nvEncInitializeEncoder` in NVIDIA's list | Resolve links NVIDIA's libraries directly (the log then says `VRAM: Resolve bindet dlsym nicht ein`) or asks for other names; renders on a full card then stop as before |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |

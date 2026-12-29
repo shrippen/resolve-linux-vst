@@ -6,11 +6,14 @@
 //
 //   Ripple ──hidraw──► dieser Dienst ◄──Socket── Resolve ("Micro Color Panel", Typ BMDL)
 //
-// Ersetzt werden zwei Funktionen:
+// Ersetzt werden drei Funktionen:
 //   BMD_DVP_RunPanelDaemon   der Dienst. Ohne Ripple läuft Blackmagics eigener.
+//   BMD_DVP_StopPanelDaemon  hält ihn an.
 //   QComboBox::insertItem    füllt die Auswahl der Bedienpulte. Mit Ripple kommt hinter Tangents
 //                            anderen ein eigener Eintrag dazu, mit der Nummer des Micro Color
 //                            Panel, denn mehr als die Nummer speichert Resolve nicht.
+//                            Nur in Resolves Importtabelle: Andere Programme, die das Preload
+//                            erben, haben vielleicht Qt 6 mit anderem Aufbau.
 //
 // Ist ein echtes Micro Color Panel am USB, bleibt alles, wie es war.
 
@@ -24,6 +27,7 @@
 #include <string>
 
 #include "log.h"
+#include "patch.h"
 #include "process.h"
 #include "ripple_map.h"
 #include "ripple_panel.h"
@@ -127,6 +131,55 @@ bool isText(const QtString *text, const char16_t (&want)[N])
         && memcmp(reinterpret_cast<const char *>(text) + text->offset, want, (N - 1) * sizeof *want) == 0;
 }
 
+// QComboBox::insertItem: this, Stelle, QIcon, QString, QVariant (die drei als Zeiger).
+using InsertItem = void (*)(void *box, int index, const void *icon, const QtString *const *text, const void *data);
+InsertItem insertOriginal = nullptr;
+
+void insertItem(void *box, int index, const void *icon, const QtString *const *text, const void *data)
+{
+    const QtString *name = *text;
+    const auto *number = static_cast<const QtNumber *>(data);
+    if (isText(name, kMicroPanelName) && number->type == kQtInt && rippleTakesOver()) {
+        // Beide Einträge haben dieselbe Nummer, und Resolve zeigt den ersten, der ihr gleicht. Mit
+        // einem Viertel mehr gleicht dieser ihr nicht, wird beim Auswählen aber wieder zu ihr
+        // gerundet: Gezeigt wird der Ripple.
+        microNumber = number->i;
+        QtNumber hidden{};
+        hidden.d = microNumber + 0.25;
+        hidden.type = kQtDouble;
+        insertOriginal(box, index, icon, text, &hidden);
+        return;
+    }
+    insertOriginal(box, index, icon, text, data);
+
+    if (microNumber >= 0 && isText(name, kLastTangentName)) {
+        const QtString *ripple = &kRippleName.head;
+        QtNumber same{};
+        same.i = microNumber;
+        same.type = kQtInt;
+        microNumber = -1;
+        insertOriginal(box, index + 1, icon, &ripple, &same);
+    }
+}
+
+// Der Aufbau von QString und QVariant oben gilt für Qt 5.
+bool isQt5()
+{
+    const char *(*version)();
+    return findQt(version, kQtVersionFn) && strncmp(version(), "5.", 2) == 0;
+}
+
+__attribute__((constructor)) void offerRipple()
+{
+    if (!isResolveMain() || switchedOff("RESOLVE_LINUX_VST_RIPPLE")) {
+        return;
+    }
+    if (!isQt5() || !findQt(insertOriginal, kSymInsertItem)
+        || !replaceImport(kSymInsertItem, reinterpret_cast<void *>(&insertItem))) {
+        logMessage("Ripple: Resolve füllt seine Listen anders, kein eigener Eintrag");
+    }
+}
+
 // Weckt den laufenden Dienst (BMD_DVP_StopPanelDaemon).
 int stopEvent()
 {
@@ -176,47 +229,4 @@ EXPORT int BMD_DVP_StopPanelDaemon()
     eventfd_write(stopEvent(), 1);
     static const auto next = reinterpret_cast<int (*)()>(dlsym(RTLD_NEXT, kSymStopPanel));
     return next ? next() : 0;
-}
-
-class QIcon;
-class QString;
-class QVariant;
-
-// Nur der Name zählt, er ergibt kSymInsertItem.
-class QComboBox {
-public:
-    EXPORT void insertItem(int index, const QIcon &icon, const QString &text, const QVariant &data);
-};
-
-void QComboBox::insertItem(int index, const QIcon &icon, const QString &text, const QVariant &data)
-{
-    using Insert = void (*)(QComboBox *, int, const QIcon &, const QString &, const QVariant &);
-    static const auto next = reinterpret_cast<Insert>(nextQt(kSymInsertItem, "libQt5Widgets.so.5"));
-    if (!next) {
-        return;
-    }
-
-    const QtString *name = *reinterpret_cast<const QtString *const *>(&text);
-    const auto *number = reinterpret_cast<const QtNumber *>(&data);
-    if (isText(name, kMicroPanelName) && number->type == kQtInt && rippleTakesOver()) {
-        // Beide Einträge haben dieselbe Nummer, und Resolve zeigt den ersten, der ihr gleicht. Mit
-        // einem Viertel mehr gleicht dieser ihr nicht, wird beim Auswählen aber wieder zu ihr
-        // gerundet: Gezeigt wird der Ripple.
-        microNumber = number->i;
-        QtNumber hidden{};
-        hidden.d = microNumber + 0.25;
-        hidden.type = kQtDouble;
-        next(this, index, icon, text, reinterpret_cast<const QVariant &>(hidden));
-        return;
-    }
-    next(this, index, icon, text, data);
-
-    if (microNumber >= 0 && isText(name, kLastTangentName)) {
-        const QtString *ripple = &kRippleName.head;
-        QtNumber same{};
-        same.i = microNumber;
-        same.type = kQtInt;
-        microNumber = -1;
-        next(this, index + 1, icon, reinterpret_cast<const QString &>(ripple), reinterpret_cast<const QVariant &>(same));
-    }
 }
