@@ -60,7 +60,7 @@ Requirements: Linux on x86_64, DaVinci Resolve in `/opt/resolve` (otherwise set 
 `nm` (binutils), `awk` and `sha1sum`. Optional: [yabridge](https://github.com/robbert-vdh/yabridge) for
 Windows plug-ins, [Carla](https://kx.studio/Applications:Carla) for LV2 and CLAP.
 
-Options: `install.sh --version 2.1.0`, `--prefix DIR`, `--uninstall`.
+Options: `install.sh --version 2.2.0`, `--prefix DIR`, `--uninstall`.
 
 <details>
 <summary>Build from source</summary>
