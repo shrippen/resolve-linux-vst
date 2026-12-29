@@ -4,15 +4,7 @@
 
 #include <cmath>
 
-// Wie QPoint und QHighDpiScaling::ScaleAndOrigin in Qt 5.15.
-struct QtPoint {
-    int x, y;
-};
-
-struct QtScale {
-    double factor;
-    QtPoint origin;
-};
+#include "qt5.h"
 
 // Qt skaliert jeden Bildschirm um seine eigene Ecke: Die Ecke bleibt, der Abstand zu ihr wird
 // durch den Faktor geteilt.

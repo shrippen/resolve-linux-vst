@@ -5,6 +5,7 @@
 
 #include "log.h"
 #include "process.h"
+#include "qt5.h"
 #include "sites.h"
 
 namespace {

@@ -24,11 +24,13 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "log.h"
 #include "patch.h"
 #include "process.h"
+#include "qt5.h"
 #include "ripple_map.h"
 #include "ripple_panel.h"
 #include "sites.h"
@@ -46,36 +48,11 @@ constexpr const char *kMicroPanelType = "BMDL";
 // Hier ruft Resolve an (fest in libDaVinciPanels.so).
 constexpr const char *kPanelSocket = "/var/tmp/davinci_socket";
 
-// Wie QStringLiteral: fester Text im Aufbau von Qt 5, ref -1 heißt "nie freigeben". Ein QString ist
-// ein Zeiger darauf.
-struct QtString {
-    int ref;
-    int size;
-    unsigned alloc;
-    ptrdiff_t offset; // von hier bis zum Text
-};
-
-template<size_t N>
-struct QtLiteral {
-    QtString head;
-    char16_t text[N];
-};
-
 constexpr char16_t kMicroPanelName[] = u"DaVinci Resolve Micro Color Panel";
 constexpr char16_t kLastTangentName[] = u"Tangent Devices Element"; // dahinter kommt der Ripple
 const QtLiteral<23> kRippleName = {{-1, 22, 0, sizeof(QtString)}, u"Tangent Devices Ripple"};
 
-// Wie QVariant in Qt 5: Wert, dann Typ. Zahlen gehören ihm nicht, er gibt nichts frei.
-struct QtNumber {
-    union {
-        int i;
-        double d;
-    };
-    unsigned type;
-};
-
-constexpr unsigned kQtInt = 2;    // QMetaType::Int
-constexpr unsigned kQtDouble = 6; // QMetaType::Double
+constexpr const char *kQtMajor = "5."; // so weit gilt der Aufbau von QtString und QtNumber
 
 // Nummer des Micro Color Panel, solange die Liste gefüllt wird und der Ripple dazukommt.
 int microNumber = -1;
@@ -162,19 +139,12 @@ void insertItem(void *box, int index, const void *icon, const QtString *const *t
     }
 }
 
-// Der Aufbau von QString und QVariant oben gilt für Qt 5.
-bool isQt5()
-{
-    const char *(*version)();
-    return findQt(version, kQtVersionFn) && strncmp(version(), "5.", 2) == 0;
-}
-
 __attribute__((constructor)) void offerRipple()
 {
     if (!isResolveMain() || switchedOff("RESOLVE_LINUX_VST_RIPPLE")) {
         return;
     }
-    if (!isQt5() || !findQt(insertOriginal, kSymInsertItem)
+    if (strncmp(qtVersion(), kQtMajor, strlen(kQtMajor)) != 0 || !findQt(insertOriginal, kSymInsertItem)
         || !replaceImport(kSymInsertItem, reinterpret_cast<void *>(&insertItem))) {
         logMessage("Ripple: Resolve füllt seine Listen anders, kein eigener Eintrag");
     }
