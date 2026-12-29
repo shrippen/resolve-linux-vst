@@ -245,7 +245,7 @@ gives it to Resolve in the place of Blackmagic's Micro Color Panel.
    ```
 
    In a checkout the file is `udev/70-tangent-ripple.rules`.
-2. Plug the Ripple in, start Resolve, and choose **Tangent Ripple** in Preferences → System →
+2. Plug the Ripple in, start Resolve, and choose **Tangent Devices Ripple** in Preferences → System →
    Control Panels. The entry is listed only while the Ripple is plugged in.
 
 | On the Ripple | In Resolve |
@@ -257,8 +257,8 @@ gives it to Resolve in the place of Blackmagic's Micro Color Panel.
 | B | Undo |
 
 Unplugged while Resolve runs, it works again once it is back. If it was missing when Resolve
-started, choose the entry again or restart Resolve. Both entries, Tangent Ripple and Micro Color Panel, lead to
-the Ripple while it is plugged in; with a real Micro Color Panel on USB, Resolve uses that one and
+started, choose the entry again or restart Resolve. Both entries, Tangent Devices Ripple and Micro Color
+Panel, lead to the Ripple while it is plugged in; with a real Micro Color Panel on USB, Resolve uses that one and
 the Ripple is not listed. `RESOLVE_LINUX_VST_RIPPLE=0` switches this off.
 
 ### Room on the graphics card

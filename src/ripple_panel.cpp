@@ -1,8 +1,10 @@
 #include "ripple_panel.h"
 
 #include <cerrno>
+#include <cstring>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include "log.h"
@@ -56,29 +58,36 @@ bool forwardReport(int device, int app, uint8_t &held)
     return true;
 }
 
-} // namespace
+enum class PanelEnd { Stopped, HungUp };
 
-void servePanel(int app, int stop, int device, OpenDevice open)
+// Eine Verbindung, von der Anmeldung bis zum Auflegen.
+PanelEnd serveApp(int app, int stop, OpenDevice open)
 {
     std::string buffer;
     uint8_t held = 0;
+    int device = open();
+    PanelEnd end = PanelEnd::HungUp;
     sendToApp(app, initPacket());
 
     while (true) {
         // poll übergeht einen negativen Deskriptor (Ripple abgezogen).
         pollfd fds[] = {{stop, POLLIN, 0}, {app, POLLIN, 0}, {device, POLLIN, 0}};
-        if (poll(fds, 3, device < 0 ? kRetryMs : -1) < 0 && errno != EINTR) {
+        if (poll(fds, 3, device < 0 ? kRetryMs : -1) < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
             break;
         }
-        if (fds[0].revents || (fds[1].revents && !answerApp(app, buffer))) {
+        if (fds[0].revents) {
+            end = PanelEnd::Stopped;
+            break;
+        }
+        if (fds[1].revents && !answerApp(app, buffer)) {
             break;
         }
 
         if (device < 0) {
             device = open();
-            if (device >= 0) {
-                logMessage("Ripple: wieder da");
-            }
             continue;
         }
         if (fds[2].revents && !forwardReport(device, app, held)) {
@@ -92,4 +101,59 @@ void servePanel(int app, int stop, int device, OpenDevice open)
     if (device >= 0) {
         close(device);
     }
+    return end;
+}
+
+// Der Socket, an dem Resolve anruft; -1 bei einem Fehler.
+int listenAt(const char *path)
+{
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (strlen(path) >= sizeof address.sun_path) {
+        return -1;
+    }
+    strcpy(address.sun_path, path);
+
+    const int server = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    unlink(path); // Rest einer früheren Sitzung
+    if (server >= 0 && bind(server, reinterpret_cast<const sockaddr *>(&address), sizeof address) == 0
+        && listen(server, 1) == 0) {
+        return server;
+    }
+    logMessage("Ripple: Socket %s: %m", path);
+    if (server >= 0) {
+        close(server);
+    }
+    return -1;
+}
+
+} // namespace
+
+bool servePanel(const char *path, int stop, OpenDevice open)
+{
+    const int server = listenAt(path);
+    if (server < 0) {
+        return false;
+    }
+
+    while (true) {
+        pollfd fds[] = {{stop, POLLIN, 0}, {server, POLLIN, 0}};
+        if ((poll(fds, 2, -1) < 0 && errno != EINTR) || fds[0].revents) {
+            break;
+        }
+        const int app = accept4(server, nullptr, nullptr, SOCK_CLOEXEC);
+        if (app < 0) {
+            continue;
+        }
+
+        logMessage("Ripple: Resolve verbunden");
+        const PanelEnd end = serveApp(app, stop, open);
+        close(app);
+        if (end == PanelEnd::Stopped) {
+            break;
+        }
+    }
+    close(server);
+    unlink(path);
+    return true;
 }

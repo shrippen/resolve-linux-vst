@@ -6,11 +6,13 @@
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <thread>
 
 #include "expect.h"
+#include "temp_base.h"
 
 namespace {
 
@@ -77,67 +79,83 @@ void testRequests()
     expect(takeStatusRequests(part) == 1 && part.empty(), "Rest nachgereicht");
 }
 
-void testArgs()
+// So ruft Resolve den Dienst auf: ohne Socket, der Dienst lauscht selbst.
+void testType()
 {
-    char t[] = "-t", type[] = "BMDL", s[] = "-s", fd[] = "42";
-    char *argv[] = {t, type, s, fd, nullptr};
-    const PanelArgs args = panelArgs(5, argv);
-    expect(args.type == "BMDL" && args.socket == 42, "Aufruf von Resolve gelesen");
-    expect(panelArgs(1, argv).type.empty(), "Schalter ohne Wert");
+    char t[] = "-t", type[] = "BMDL", p[] = "-p", path[] = "/opt/resolve";
+    char *argv[] = {t, type, p, path, nullptr};
+    expect(panelType(5, argv) == "BMDL", "Aufruf von Resolve gelesen");
+    expect(panelType(1, argv).empty(), "Schalter ohne Wert");
 }
 
-int replug = -1;
+int plugged = -1;
 
-int openReplug()
+int openPlugged()
 {
-    const int fd = replug;
-    replug = -1;
+    const int fd = plugged;
+    plugged = -1;
     return fd;
 }
 
-// Anmelden, Bericht, Statusfrage, abziehen, wieder anstecken, anhalten.
-void testLoop()
+// Steckt einen Ripple an, liefert seine andere Seite.
+int plugIn()
 {
-    int app[2], first[2], second[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, app) || socketpair(AF_UNIX, SOCK_SEQPACKET, 0, first)
-        || socketpair(AF_UNIX, SOCK_SEQPACKET, 0, second)) {
-        expect(false, "Sockets");
-        return;
+    int pair[2] = {-1, -1};
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0) {
+        plugged = pair[1];
     }
-    const int stop = eventfd(0, 0);
-    replug = second[1];
-    std::thread panel(servePanel, app[1], stop, first[1], openReplug);
-    expect(arrives(app[0], packet(1024, 0, {0, 0, 1, 0})), "meldet ein Panel an");
+    return pair[0];
+}
 
+int callPanel(const std::string &path)
+{
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    strcpy(address.sun_path, path.c_str());
+    const int app = socket(AF_UNIX, SOCK_STREAM, 0);
+    for (int waited = 0; waited < kWaitMs; waited += 10) {
+        if (connect(app, reinterpret_cast<const sockaddr *>(&address), sizeof address) == 0) {
+            return app;
+        }
+        usleep(10000);
+    }
+    return app;
+}
+
+// Anrufen, Bericht, Statusfrage, abziehen, anstecken, auflegen, neu anrufen, anhalten.
+void testPanel()
+{
+    const std::string path = tempBase() / ("ripple-test-" + std::to_string(getpid()));
+    const std::string init = packet(1024, 0, {0, 0, 1, 0}), moved = packet(5, 0x1300, {5, -2});
     const uint8_t report[kRippleReport] = {0, 5, 2};
-    (void)!write(first[0], report, sizeof report);
-    expect(arrives(app[0], packet(5, 0x1300, {5, -2})), "Bericht kommt bei Resolve an");
+    const int stop = eventfd(0, 0);
+    int ripple = plugIn();
+    std::thread panel([&] { expect(servePanel(path.c_str(), stop, openPlugged), "Socket geöffnet"); });
 
+    int app = callPanel(path);
+    expect(arrives(app, init), "meldet ein Panel an");
+    (void)!write(ripple, report, sizeof report);
+    expect(arrives(app, moved), "Bericht kommt bei Resolve an");
     const std::string ask = packet(10, 0x3000, {});
-    (void)!write(app[0], ask.data(), ask.size());
-    expect(arrives(app[0], packet(10, 0x3000, {0, 0, 0, 0})), "Status beantwortet");
+    (void)!write(app, ask.data(), ask.size());
+    expect(arrives(app, packet(10, 0x3000, {0, 0, 0, 0})), "Status beantwortet");
 
-    close(first[0]);
-    (void)!write(second[0], report, sizeof report);
-    expect(arrives(app[0], packet(5, 0x1300, {5, -2})), "nach dem Wiederanstecken geht es weiter");
+    const int again = plugIn();
+    close(ripple);
+    (void)!write(again, report, sizeof report);
+    expect(arrives(app, moved), "nach dem Wiederanstecken geht es weiter");
+
+    ripple = plugIn();
+    close(app);
+    app = callPanel(path);
+    expect(arrives(app, init), "Resolve legt auf und ruft neu an");
 
     eventfd_write(stop, 1);
     panel.join();
-    expect(true, "hält an");
-}
-
-// Resolve legt auf: Der Dienst endet von selbst.
-void testHangup()
-{
-    int app[2], device[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, app) || socketpair(AF_UNIX, SOCK_SEQPACKET, 0, device)) {
-        expect(false, "Sockets");
-        return;
-    }
-    std::thread panel(servePanel, app[1], eventfd(0, 0), device[1], openReplug);
-    close(app[0]);
-    panel.join();
-    expect(true, "endet, wenn Resolve auflegt");
+    expect(access(path.c_str(), F_OK) != 0, "hält an und räumt den Socket weg");
+    close(app);
+    close(ripple);
+    close(again);
 }
 
 } // namespace
@@ -147,8 +165,7 @@ int main()
     testMapping();
     testKeysOnce();
     testRequests();
-    testArgs();
-    testLoop();
-    testHangup();
+    testType();
+    testPanel();
     return failures ? 1 : 0;
 }

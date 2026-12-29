@@ -2,15 +2,15 @@
 //
 // Resolve kennt unter Linux Tangents Element und Wave, aber keinen Ripple. Blackmagics Micro Color
 // Panel hat dieselben drei Bälle und Drehwerte; seinen Dienst (libDaVinciPanels.so) startet Resolve
-// in einem eigenen Thread und spricht mit ihm über einen Socket:
+// in einem eigenen Thread. Der Dienst lauscht an einem festen Socket, Resolve ruft dort an:
 //
-//   Ripple ──hidraw──► dieser Dienst ──Socket──► Resolve ("Micro Color Panel", Typ BMDL)
+//   Ripple ──hidraw──► dieser Dienst ◄──Socket── Resolve ("Micro Color Panel", Typ BMDL)
 //
 // Ersetzt werden zwei Funktionen:
 //   BMD_DVP_RunPanelDaemon   der Dienst. Ohne Ripple läuft Blackmagics eigener.
-//   QComboBox::insertItem    füllt die Auswahl der Bedienpulte. Mit Ripple kommt ein eigener
-//                            Eintrag dazu, mit der Nummer des Micro Color Panel. Er steht davor,
-//                            denn Resolve zeigt den ersten Eintrag mit der gespeicherten Nummer.
+//   QComboBox::insertItem    füllt die Auswahl der Bedienpulte. Mit Ripple kommt hinter Tangents
+//                            anderen ein eigener Eintrag dazu, mit der Nummer des Micro Color
+//                            Panel, denn mehr als die Nummer speichert Resolve nicht.
 //
 // Ist ein echtes Micro Color Panel am USB, bleibt alles, wie es war.
 
@@ -39,6 +39,8 @@ constexpr const char *kRippleId = ":000004D8:0000FA0F";
 constexpr const char *kMicroPanelId = ":00001EDB:0000DA0F";
 
 constexpr const char *kMicroPanelType = "BMDL";
+// Hier ruft Resolve an (fest in libDaVinciPanels.so).
+constexpr const char *kPanelSocket = "/var/tmp/davinci_socket";
 
 // Wie QStringLiteral: fester Text im Aufbau von Qt 5, ref -1 heißt "nie freigeben". Ein QString ist
 // ein Zeiger darauf.
@@ -56,7 +58,23 @@ struct QtLiteral {
 };
 
 constexpr char16_t kMicroPanelName[] = u"DaVinci Resolve Micro Color Panel";
-const QtLiteral<15> kRippleName = {{-1, 14, 0, sizeof(QtString)}, u"Tangent Ripple"};
+constexpr char16_t kLastTangentName[] = u"Tangent Devices Element"; // dahinter kommt der Ripple
+const QtLiteral<23> kRippleName = {{-1, 22, 0, sizeof(QtString)}, u"Tangent Devices Ripple"};
+
+// Wie QVariant in Qt 5: Wert, dann Typ. Zahlen gehören ihm nicht, er gibt nichts frei.
+struct QtNumber {
+    union {
+        int i;
+        double d;
+    };
+    unsigned type;
+};
+
+constexpr unsigned kQtInt = 2;    // QMetaType::Int
+constexpr unsigned kQtDouble = 6; // QMetaType::Double
+
+// Nummer des Micro Color Panel, solange die Liste gefüllt wird und der Ripple dazukommt.
+int microNumber = -1;
 
 // Gerätedatei des ersten HID-Geräts mit dieser Kennung, leer wenn keines da ist.
 std::string findHidraw(const char *id)
@@ -102,11 +120,11 @@ bool rippleTakesOver()
     return !findHidraw(kRippleId).empty() && findHidraw(kMicroPanelId).empty();
 }
 
-bool isMicroPanelName(const QtString *text)
+template<size_t N>
+bool isText(const QtString *text, const char16_t (&want)[N])
 {
-    constexpr int length = sizeof kMicroPanelName / sizeof *kMicroPanelName - 1;
-    return text->size == length
-        && memcmp(reinterpret_cast<const char *>(text) + text->offset, kMicroPanelName, length * sizeof *kMicroPanelName) == 0;
+    return text->size == int(N - 1)
+        && memcmp(reinterpret_cast<const char *>(text) + text->offset, want, (N - 1) * sizeof *want) == 0;
 }
 
 // Weckt den laufenden Dienst (BMD_DVP_StopPanelDaemon).
@@ -119,8 +137,9 @@ int stopEvent()
 // Startet Resolves Panel-Dienst mit dem Ripple; false, wenn Blackmagics eigener laufen soll.
 bool runRipple(int argc, char **argv)
 {
-    const PanelArgs args = panelArgs(argc, argv);
-    if (args.type != kMicroPanelType || args.socket < 0 || !rippleTakesOver()) {
+    const std::string type = panelType(argc, argv);
+    logMessage("Ripple: Resolve startet den Panel-Dienst (%s)", type.c_str());
+    if (type != kMicroPanelType || !rippleTakesOver()) {
         return false;
     }
 
@@ -129,14 +148,15 @@ bool runRipple(int argc, char **argv)
         logMessage("Ripple: gefunden, aber nicht lesbar (%m); udev-Regel fehlt, siehe README");
         return false;
     }
+    close(device);
 
     // Ein Halt von vorher gilt nicht mehr: Resolve hält auch an, wenn nichts läuft.
     eventfd_t old;
     eventfd_read(stopEvent(), &old);
     logMessage("Ripple: läuft als Micro Color Panel");
-    servePanel(args.socket, stopEvent(), device, openRipple);
+    const bool served = servePanel(kPanelSocket, stopEvent(), openRipple);
     logMessage("Ripple: beendet");
-    return true;
+    return served;
 }
 
 } // namespace
@@ -176,9 +196,27 @@ void QComboBox::insertItem(int index, const QIcon &icon, const QString &text, co
         return;
     }
 
-    if (isMicroPanelName(*reinterpret_cast<const QtString *const *>(&text)) && rippleTakesOver()) {
-        const QtString *name = &kRippleName.head;
-        next(this, index++, icon, reinterpret_cast<const QString &>(name), data);
+    const QtString *name = *reinterpret_cast<const QtString *const *>(&text);
+    const auto *number = reinterpret_cast<const QtNumber *>(&data);
+    if (isText(name, kMicroPanelName) && number->type == kQtInt && rippleTakesOver()) {
+        // Beide Einträge haben dieselbe Nummer, und Resolve zeigt den ersten, der ihr gleicht. Mit
+        // einem Viertel mehr gleicht dieser ihr nicht, wird beim Auswählen aber wieder zu ihr
+        // gerundet: Gezeigt wird der Ripple.
+        microNumber = number->i;
+        QtNumber hidden{};
+        hidden.d = microNumber + 0.25;
+        hidden.type = kQtDouble;
+        next(this, index, icon, text, reinterpret_cast<const QVariant &>(hidden));
+        return;
     }
     next(this, index, icon, text, data);
+
+    if (microNumber >= 0 && isText(name, kLastTangentName)) {
+        const QtString *ripple = &kRippleName.head;
+        QtNumber same{};
+        same.i = microNumber;
+        same.type = kQtInt;
+        microNumber = -1;
+        next(this, index + 1, icon, reinterpret_cast<const QString &>(ripple), reinterpret_cast<const QVariant &>(same));
+    }
 }

@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -126,21 +125,13 @@ inline int takeStatusRequests(std::string &buffer)
     return requests;
 }
 
-// Was Resolve dem Panel-Dienst mitgibt: "-t BMDL -s 42" (Paneltyp, offener Socket).
-struct PanelArgs {
-    std::string type;
-    int socket = -1;
-};
-
-inline PanelArgs panelArgs(int argc, char **argv)
+// Paneltyp aus dem Aufruf von Resolve: "-t BMDL -p <Ordner> -L <Ordner>".
+inline std::string panelType(int argc, char **argv)
 {
-    PanelArgs args;
     for (int i = 0; i + 1 < argc && argv[i] && argv[i + 1]; i++) {
         if (strcmp(argv[i], "-t") == 0) {
-            args.type = argv[++i];
-        } else if (strcmp(argv[i], "-s") == 0) {
-            args.socket = atoi(argv[++i]);
+            return argv[i + 1];
         }
     }
-    return args;
+    return {};
 }

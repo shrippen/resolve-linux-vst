@@ -4,7 +4,7 @@
 // Öffnet den Ripple, -1 wenn keiner da ist.
 using OpenDevice = int (*)();
 
-// Gibt Resolve am Socket app den Ripple als Panel, bis stop lesbar wird oder Resolve auflegt.
-// device: der schon offene Ripple; die Schleife schließt ihn. Abgezogen wartet sie, bis open ihn
-// wieder findet.
-void servePanel(int app, int stop, int device, OpenDevice open);
+// Lauscht unter path und gibt Resolve den Ripple als Panel, bis stop lesbar wird. Legt Resolve auf,
+// wartet sie auf die nächste Verbindung; ist der Ripple abgezogen, bis open ihn wieder findet.
+// false, wenn der Socket nicht zu öffnen war.
+bool servePanel(const char *path, int stop, OpenDevice open);
