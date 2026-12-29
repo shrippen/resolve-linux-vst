@@ -11,7 +11,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#include <ctime>
+#include <chrono>
+#include <future>
 #include <thread>
 
 #include "expect.h"
@@ -167,7 +168,12 @@ void testSignal()
     const std::string path = tempBase() / ("ripple-test-" + std::to_string(getpid()));
     const int stop = eventfd(0, 0);
     signal(SIGUSR1, [](int) {});
-    std::thread panel(servePanel, path.c_str(), stop, openPlugged);
+    std::promise<void> done;
+    std::future<void> ended = done.get_future();
+    std::thread panel([&] {
+        servePanel(path.c_str(), stop, openPlugged);
+        done.set_value();
+    });
     while (access(path.c_str(), F_OK) != 0) {
         usleep(1000);
     }
@@ -176,15 +182,12 @@ void testSignal()
     usleep(50000);
     eventfd_write(stop, 1);
 
-    timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
-    until.tv_sec += 2;
-    const bool ended = pthread_timedjoin_np(panel.native_handle(), nullptr, &until) == 0;
-    expect(ended, "hält auch nach einem Signal an");
-    if (!ended) {
-        close(callPanel(path));
+    const bool stopped = ended.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    expect(stopped, "hält auch nach einem Signal an");
+    if (!stopped) {
+        close(callPanel(path)); // weckt accept
     }
-    panel.detach();
+    panel.join();
 }
 
 } // namespace
