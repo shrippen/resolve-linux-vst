@@ -20,6 +20,7 @@ resolve / VstScanner ──► libresolve-linux-vst.so
                            ├─ opendir, readdir, dlopen, …     AAC encoder plug-in (aac_export.cpp)
                            ├─ in-memory hooks in resolve      AAC in MP4/MOV (aac_mov.cpp, sites.cpp)
                            ├─ QBasicDrag::eventFilter         dragging between screens (drag.cpp)
+                           ├─ BMD_DVP_RunPanelDaemon, …       Tangent Ripple (ripple.cpp)
                            ├─ open, stat, readdir, …          N-RAW as R3D (nev.cpp)
                            └─ fastticolib decode in REDR3D    N-RAW decoding (nraw.cpp)
 ```
@@ -331,6 +332,44 @@ one private member of `QBasicDrag`, so it works with exactly Qt 5.15.2 and other
 Qt, with and without the correction and as another program that loads Qt later (local only, needs Resolve, KWin, Xwayland, xdotool and the
 Qt 5 headers; skipped otherwise).
 
+## Tangent Ripple
+
+Resolve talks to Blackmagic's panels through a service in `libDaVinciPanels.so`. For the Micro Color
+Panel it calls `BMD_DVP_RunPanelDaemon("-t", "BMDL", "-s", <socket>)` in a thread of its own and
+exchanges packets over the socket; `BMD_DVP_StopPanelDaemon` ends it.
+
+```
+Tangent Ripple ──hidraw──► ripple_panel.cpp ──socket──► Resolve
+                 11 bytes   (ripple_map.h)    packets
+```
+
+`src/ripple.cpp` replaces both functions. If a Ripple (`04d8:fa0f`) is plugged in and no real panel
+(`1edb:da0f`), its own loop runs, otherwise Blackmagic's service.
+
+**Report of the Ripple**, all movement relative, signed 8 bit:
+
+| Byte | Meaning |
+|---|---|
+| 0 | Keys: `01` A, `80` B, `02` `04` left pair, `08` `10` middle, `20` `40` right |
+| 1–3, 4–6, 7–9 | Left, middle, right: ball x (right +), ball y (up +), dial |
+| 10 | always 0 |
+
+**Packet**, little endian: destination (0), command, control, 0 (16 bit each), length of the data
+(32 bit), data.
+
+| Command | Control | Data |
+|---|---|---|
+| 1024 | 0 | after connecting: 0, number of panels (32 bit each) |
+| 3 key | code of the key | 1; releasing sends nothing |
+| 4 dial | `0x1310` + ball | movement (16 bit) |
+| 5 ball | `0x1300` + ball | x, y (16 bit each, down +) |
+| 10 status | `0x3000` | Resolve asks, the panel answers with four 16-bit values, 0 = fine |
+
+The **entry in the preferences** comes from `QComboBox::insertItem`, which Resolve calls for every
+panel. Before "DaVinci Resolve Micro Color Panel" the library inserts "Tangent Ripple" with the same
+number. Resolve stores only that number and shows the first entry that has it, so the Ripple stays
+selected.
+
 ## Room on the graphics card
 
 Resolve's GPU code keeps freed buffers in a pool, so its share of the card only grows. When an
@@ -394,6 +433,8 @@ asks for something else, so it has taken another path: that is why there is only
 | `avcodec_find_decoder`, `av_parser_init`, `avformat_write_header` | dynamic symbols, versions `LIBAVCODEC_60` / `LIBAVFORMAT_60` | Resolve ships another FFmpeg major version or stops calling them itself |
 | `QBasicDrag::eventFilter` in `libQt5XcbQpa.so.5` | dynamic symbol (PLT), Qt version 5.15.2 | Resolve ships another Qt |
 | Qt functions for the editor scale and for dragging (names in `sites.h`) | dynamic symbols in `libQt5Core`, `libQt5Gui`, `libQt5Widgets` | Resolve ships another Qt; the log then says `Skalierung: Qt-Funktionen fehlen` (editor scale and automatic Wine DPI then use the main screen, or 1) or `Ziehen: Qt-Funktionen fehlen` (dragging is not corrected) |
+| `BMD_DVP_RunPanelDaemon`, `BMD_DVP_StopPanelDaemon` | dynamic symbols (PLT) | Blackmagic renames them or changes the protocol; the Ripple then does nothing |
+| `QComboBox::insertItem` | dynamic symbol (PLT) | Resolve ships Qt 6 or renames the Micro Color Panel; "Tangent Ripple" is then not listed |
 | `cudaMalloc`, `cudaMallocArray`, `cudaMalloc3DArray` | dynamic symbols, version `libcudart.so.12`, and the instructions after their calls in `resolve` (`findVramSites`) | Resolve ships another CUDA major version (the log then says `VRAM: Resolve benutzt libcudart.so.12 nicht`) or the compiler generates that code differently (`VRAM: Aufruf in Resolve nicht gefunden`); then nothing is refused and the card stays full |
 | `dlsym` in `resolve`, and through it `NvEncodeAPICreateInstance` and `cuMemAllocPitch_v2` (room for the encoder) | dynamic symbol (PLT); positions of `nvEncOpenEncodeSessionEx` and `nvEncInitializeEncoder` in NVIDIA's list | Resolve links NVIDIA's libraries directly (the log then says `VRAM: Resolve bindet dlsym nicht ein`) or asks for other names; renders on a full card then stop as before |
 | fastticolib decode function in `REDR3D-x64.so` (N-RAW decoding) | byte pattern in `src/sites.cpp` (its 48 first bytes) | Resolve ships another RED SDK; the log then says `N-RAW: Muster … passt nicht` and RED decodes as before |

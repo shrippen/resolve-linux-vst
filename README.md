@@ -35,6 +35,7 @@ resolve-linux-vst fills those gaps at run time:
 | **More sound formats** | MKV and WebM clips with AAC, Opus, AC-3, E-AC-3, DTS, MP2 or ALAC, and MP4/MOV clips with AC-3 or E-AC-3, play with sound. |
 | **AAC render** | Resolve Studio offers AAC as audio codec for MP4 and MOV; browsers and phones play the files. |
 | **Dual Screen** | Effects, sounds and clips can be dragged from one Resolve window to the other on scaled displays. |
+| **Tangent Ripple** | The three trackballs, dials and keys grade in the Color page; Resolve itself does not know the Ripple on Linux. |
 | **N-RAW** | Nikon `.nev` clips open through Resolve's own RED decoder; resolve-linux-vst decodes their frames itself, on an NVIDIA GPU, bit-exact to RED and much lighter on the CPU. |
 | **Room on the graphics card** | Resolve gives back GPU memory it only hoards when the keying service [klecks-key](https://github.com/shrippen/Klecks-Key) needs room for its OFX plug-in, and when its own hardware encoder does at the start of a render. |
 
@@ -231,6 +232,35 @@ error RED takes over again. Measured on a Ryzen 9 3900X with an RTX 3090, 4.1K N
 UHD: 45-55 fps instead of 35-40.
 `RESOLVE_LINUX_VST_NRAW_DECODE=0` leaves decoding to RED.
 
+### Tangent Ripple
+
+Resolve on Linux knows Tangent's Element and Wave, but not the Ripple. resolve-linux-vst reads it and
+gives it to Resolve in the place of Blackmagic's Micro Color Panel.
+
+1. Let your user read the Ripple (once, then unplug it and plug it in again):
+
+   ```sh
+   sudo cp ~/.local/lib/resolve-linux-vst/70-tangent-ripple.rules /etc/udev/rules.d/
+   sudo udevadm control --reload
+   ```
+
+   In a checkout the file is `udev/70-tangent-ripple.rules`.
+2. Plug the Ripple in, start Resolve, and choose **Tangent Ripple** in Preferences → System →
+   Control Panels. The entry is listed only while the Ripple is plugged in.
+
+| On the Ripple | In Resolve |
+|---|---|
+| Trackballs | Lift, gamma, gain: colour |
+| Dials above them | Lift, gamma, gain: master |
+| Left / right key of each pair | Reset that ball / that dial |
+| A | Current node on and off |
+| B | Undo |
+
+Unplugged while Resolve runs, it works again once it is back. If it was missing when Resolve
+started, choose the entry again or restart Resolve. Both entries, Tangent Ripple and Micro Color Panel, lead to
+the Ripple while it is plugged in; with a real Micro Color Panel on USB, Resolve uses that one and
+the Ripple is not listed. `RESOLVE_LINUX_VST_RIPPLE=0` switches this off.
+
 ### Room on the graphics card
 
 Resolve keeps the GPU memory it once used, so over time it fills the card, and a plug-in that
@@ -266,6 +296,7 @@ NVIDIA only; `RESOLVE_LINUX_VST_VRAM=0` switches it off.
 | `RESOLVE_LINUX_VST_AAC` | `0` = no AAC import and render and no further sound formats, or the path of another `libavcodec.so.60` (FFmpeg 6.x) |
 | `RESOLVE_LINUX_VST_NEV=0` | Do not show `.nev` as `.R3D` |
 | `RESOLVE_LINUX_VST_DRAG=0` | Do not correct dragging between screens |
+| `RESOLVE_LINUX_VST_RIPPLE=0` | Do not offer the Tangent Ripple as a control panel |
 | `RESOLVE_LINUX_VST_NRAW_DECODE=0` | Let the RED decoder decode N-RAW frames instead of resolve-linux-vst's own decoder; `probe` only measures |
 | `RESOLVE_LINUX_VST_VRAM=0` | Do not make Resolve leave room on the graphics card |
 | `RESOLVE_LINUX_VST_NRAW_THREADS` | Threads of the N-RAW decoder (default 12, `1` = none) |
