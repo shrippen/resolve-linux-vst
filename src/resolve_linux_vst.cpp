@@ -8,7 +8,7 @@
 //    Symbol hier gewinnt automatisch.
 //  - Im VstScanner (Executable ohne PIE, direkter Aufruf) wird der Anfang der leeren
 //    Funktion beim Laden im Speicher auf unsere Funktion umgebogen. Die Adresse steht in
-//    der Symboltabelle von /proc/self/exe (ElfFile, sites.cpp).
+//    der Symboltabelle von /proc/self/exe (ElfFile, elf_file.cpp).
 
 #include <dlfcn.h>
 #include <sys/stat.h>

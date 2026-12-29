@@ -17,7 +17,7 @@ const char *exePath();
 // Basename des laufenden Programms, leer wenn nicht lesbar.
 const char *programName();
 
-// Das Hauptprogramm ist genau resolve (AAC, N-RAW, Ziehen).
+// Das Hauptprogramm ist genau resolve (AAC, N-RAW, Ziehen, Ripple, VRAM-Reserve).
 bool isResolveMain();
 
 // Lädt Plugins wie Resolve: resolve, VstScanner oder editor-test (Wine-DPI, Zahlenformat).
