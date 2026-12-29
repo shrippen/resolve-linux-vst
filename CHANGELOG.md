@@ -3,6 +3,36 @@
 The release notes of resolve-linux-vst, newest first. Each section is the text of the release on
 Gitea and GitHub and of its entry in `#changes` on the landing page (`docs/index.html`).
 
+## [2.2.0] — 2026-12-29
+
+### English
+
+The Tangent Ripple works as a control panel in DaVinci Resolve on Linux.
+
+#### New
+- **Tangent Ripple.** Resolve on Linux knows Tangent's Element and Wave, but not the Ripple. Now its trackballs and dials move lift, gamma and gain in the Color page, the key pairs reset a ball or a dial, A switches the current node off and on, B is undo. Plug it in, then choose **Tangent Devices Ripple** in Preferences → System → Control Panels. `RESOLVE_LINUX_VST_RIPPLE=0` switches it off.
+
+#### Note
+- Before the first use, Linux has to let your user read the Ripple; the [README](https://github.com/shrippen/resolve-linux-vst#tangent-ripple) has the two commands.
+- The entry is listed only while the Ripple is plugged in. Resolve treats it as Blackmagic's Micro Color Panel; a real one on USB goes first, and the Ripple is then not listed.
+- Tested with DaVinci Resolve Studio 21.2.2.
+
+All changes: https://github.com/shrippen/resolve-linux-vst/compare/v2.1.0...v2.2.0
+
+### Deutsch
+
+Das Tangent Ripple geht unter Linux als Bedienpult in DaVinci Resolve.
+
+#### Neu
+- **Tangent Ripple.** Resolve kennt unter Linux Tangents Element und Wave, aber nicht das Ripple. Jetzt bewegen seine Kugeln und Regler Lift, Gamma und Gain auf der Color-Seite, die Tastenpaare setzen Kugel oder Regler zurück, A schaltet den aktuellen Node aus und ein, B macht rückgängig. Anstecken, dann unter Einstellungen → System → Control Panels **Tangent Devices Ripple** wählen. `RESOLVE_LINUX_VST_RIPPLE=0` schaltet es ab.
+
+#### Hinweis
+- Vor dem ersten Mal muss Linux deinem Benutzer erlauben, das Ripple zu lesen; die zwei Befehle stehen in der [README](https://github.com/shrippen/resolve-linux-vst#tangent-ripple).
+- Der Eintrag steht nur in der Liste, solange das Ripple angesteckt ist. Resolve behandelt es wie Blackmagics Micro Color Panel; ein echtes am USB hat Vorrang, das Ripple steht dann nicht in der Liste.
+- Getestet mit DaVinci Resolve Studio 21.2.2.
+
+Alle Änderungen: https://github.com/shrippen/resolve-linux-vst/compare/v2.1.0...v2.2.0
+
 ## [2.1.0] — 2026-12-18
 
 ### English
