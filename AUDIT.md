@@ -38,6 +38,8 @@ Ein Ripple muss dafür nicht angeschlossen sein. `RESOLVE_LINUX_VST_RIPPLE=0` hi
 Vorschlag: Die Funktion nur in Resolves eigener Liste eingebundener Funktionen austauschen, wie es AAC beim Rendern schon tut, und vorher auf Qt 5 prüfen. Dazu gehört ein Test mit einem Qt-6-Programm. Genau das steht in den nicht committeten Änderungen; damit lief das Qt-6-Programm hier durch. Ob der Eintrag in Resolve danach noch erscheint, ist nicht geprüft. Aufwand klein. Risiko mittel, weil nur ein Versuch in Resolve die Liste zeigt. Beleg: `src/ripple.cpp:126`, `src/ripple.cpp:201`, `src/ripple.cpp:214`, `src/ripple.cpp:117`, `src/patch.h`.
 
 ### 2. Das Wissen über Resolves Qt liegt verstreut
+Behoben: #101
+
 Drei Teile greifen ohne Qts eigene Dateien auf Qt zu: Skalierung, Ziehen und Ripple.
 
 - **Aufbau der Daten:** Er steht in `ripple.cpp`, `drag.cpp` und `drag_pos.h`.
@@ -57,11 +59,15 @@ Behoben: #100
 Wer sich darauf verlässt, hält den Ripple für besser abgesichert, als er ist, oder sucht in der falschen Datei. Vorschlag: die drei Stellen ergänzen, am besten noch auf diesem Branch. Aufwand klein. Risiko keines. Beleg: `src/process.h:20`, `ARCHITECTURE.md:29`, `ARCHITECTURE.md:135`, `src/resolve_linux_vst.cpp:11`, `src/ripple.cpp:117`, `src/vram_reserve.cpp:354`.
 
 ### 4. Der Leser für Programmdateien prüft den Dateikopf dreimal
+Behoben: #101
+
 `elf_file.cpp` liest aus Programmdateien, welche Funktionen sie anbieten und einbinden. Drei Funktionen beginnen mit demselben Block: Kopf lesen, Größe prüfen, Tabelle der Abschnitte holen. `ElfFile::imports` sucht außerdem in sich verschachtelt noch die Version einer Funktion und steht deshalb in der Bestandsliste.
 
 Wer die Prüfung gegen beschädigte Dateien verschärft, muss drei Stellen ändern. Vorschlag: eine Hilfe, die die geprüfte Tabelle liefert, und eine eigene Funktion für die Versionssuche. Der Eintrag in der Bestandsliste sollte damit wegfallen. Aufwand klein. Risiko gering: `sites-test` läuft ohne Resolve, `resolve-linux-vst check` prüft gegen das echte Programm. Beleg: `src/elf_file.cpp:109`, `src/elf_file.cpp:138`, `src/elf_file.cpp:159`, `src/elf_file.cpp:184`, `structure.baseline`.
 
 ### 5. Beim Ton sind kleine Reste doppelt geblieben
+Behoben: #101
+
 Fund 2 des letzten Audits hat den Zugriff auf FFmpeg zusammengelegt. Drei Reste sind noch da:
 
 - Die Beschreibung einer Byte-Liste aus Resolve (`ByteVector`) steht gleich in zwei Dateien.
