@@ -12,7 +12,7 @@ BUILD ?= build
 
 VST3SRC  := src/vst3.cpp src/vst3_dispatch.cpp src/vst3_host.cpp src/vst3_iids.cpp src/vst3_module.cpp src/vst3_params.cpp
 NRAWSRC  := src/nraw_decode.cpp src/nraw_entropy.cpp src/nraw_color.cpp src/nraw_pool.cpp src/nraw_gpu.cpp
-SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/elf_file.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
+SOURCES := src/resolve_linux_vst.cpp src/log.cpp src/plugin_conf.cpp src/scale.cpp src/editor_size.cpp src/editor_frame.cpp src/scanner.cpp src/wine_dpi.cpp src/wine_reg.cpp src/process.cpp $(VST3SRC) src/aac.cpp src/aac_mov.cpp src/aac_render.cpp src/aac_encoder.cpp src/aac_export.cpp src/sound_mkv.cpp src/nev.cpp src/nraw.cpp src/nraw_probe.cpp src/nraw_watch.cpp src/x11.cpp src/drag.cpp src/ripple.cpp src/ripple_panel.cpp src/elf_file.cpp src/sites.cpp src/patch.cpp $(NRAWSRC) $(VST3)/base/funknown.cpp
 
 # Programme ohne -fPIC (alles außer den Bibliotheken)
 CXXFLAGS_BIN = $(filter-out -fPIC,$(CXXFLAGS))
@@ -35,7 +35,7 @@ endef
 
 # Die Tests von `make test`, in dieser Reihenfolge. Neuer Test: hier eintragen und
 # tests/<Name>.cpp anlegen; weitere Quellen in EXTRA_<Name>, Sonderflags in FLAGS_<Name>.
-TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test aac-export-test sound-rule-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test
+TESTS := process-test sites-test patch-test wine-base-test editor-size-test plugin-conf-test vst3-params-test wine-restore-test wine-hold-test nraw-guard-test nraw-curves-test nraw-decision-test nraw-red-call-test nev-test aac-test aac-export-test sound-rule-test drag-pos-test vst3-state-test scale-test utf8-test vram-rule-test ripple-test
 # Mit privaten Prüfdaten oder Resolves Bibliotheken, nicht in `make test`.
 LOCAL_TESTS := nraw-test aac-encoder-test
 
@@ -44,6 +44,8 @@ EXTRA_process-test := src/process.cpp
 FLAGS_process-test := -fno-elide-constructors
 EXTRA_scale-test := src/scale.cpp src/process.cpp src/log.cpp
 LIBS_scale-test := -ldl
+EXTRA_ripple-test := src/ripple_panel.cpp src/log.cpp
+FLAGS_ripple-test := -pthread
 EXTRA_sites-test := src/elf_file.cpp src/sites.cpp
 EXTRA_patch-test := src/patch.cpp src/log.cpp src/elf_file.cpp src/sites.cpp
 EXTRA_aac-export-test := src/patch.cpp src/log.cpp src/elf_file.cpp src/sites.cpp
@@ -152,6 +154,7 @@ run_test = $(BUILD)/$(1)$(NEWLINE)$(if $(filter process-test scale-test,$(1)),@m
 test: $(addprefix $(BUILD)/,$(TESTS)) $(VRAM_LIB)
 	$(foreach t,$(TESTS),$(call run_test,$(t)))tests/launcher-test.sh
 	tests/vram-hook-test.sh
+	tests/foreign-qt-test.sh
 	tests/link-test.sh
 	tests/categories-test.sh
 	tests/scripts-test.sh
@@ -199,6 +202,7 @@ install: all
 	install -Dm755 $(BUILD)/resolve-check $(PREFIX)/lib/resolve-linux-vst/resolve-check
 	install -Dm755 $(BUILD)/wine-dpi-restore $(PREFIX)/lib/resolve-linux-vst/wine-dpi-restore
 	install -Dm755 $(VRAM_LIB) $(PREFIX)/lib/resolve-linux-vst/libresolve-linux-vst-vram.so
+	install -Dm644 udev/70-tangent-ripple.rules $(PREFIX)/lib/resolve-linux-vst/70-tangent-ripple.rules
 	if [ -f $(CUDA_LIB) ]; then install -Dm755 $(CUDA_LIB) $(PREFIX)/lib/resolve-linux-vst/libresolve-linux-vst-nraw-cuda.so; fi
 	if [ -f $(AAC_LIB) ]; then install -Dm755 $(AAC_LIB) $(PREFIX)/lib/resolve-linux-vst/ffmpeg-aac/libavcodec.so.60; fi
 	install -Dm755 resolve-linux-vst $(PREFIX)/bin/resolve-linux-vst

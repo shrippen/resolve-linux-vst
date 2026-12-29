@@ -118,6 +118,12 @@ constexpr const char *kSymDragFilter = "_ZN10QBasicDrag11eventFilterEP7QObjectP6
 constexpr const char *kQtVersion = RESOLVE_QT_VERSION;
 constexpr const char *kQtVersionText = "This is the QtCore library version Qt " RESOLVE_QT_VERSION " ";
 
+// Füllt Auswahllisten: in Resolves Importtabelle ausgetauscht (ripple.cpp, resolve-check).
+constexpr const char *kSymInsertItem = "_ZN9QComboBox10insertItemEiRK5QIconRK7QStringRK8QVariant";
+// Dienst für Blackmagics Bedienpulte in libDaVinciPanels.so: Resolve ruft ihn über die PLT.
+constexpr const char *kSymRunPanel = "_Z22BMD_DVP_RunPanelDaemoniPPc";
+constexpr const char *kSymStopPanel = "_Z23BMD_DVP_StopPanelDaemonv";
+
 // Funktionen aus Resolves Qt, die die Bibliothek beim Namen ruft (findQt).
 constexpr const char *kQtVersionFn = "qVersion";
 constexpr const char *kQtPrimaryScreen = "_ZN15QGuiApplication13primaryScreenEv";

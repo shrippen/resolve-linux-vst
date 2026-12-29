@@ -6,7 +6,8 @@ How this repository is meant to be built. Where the code differs today is listed
 ## What it does
 
 Adds what DaVinci Resolve Studio lacks on Linux: VST2 and VST3 plug-ins, AAC sound and
-Nikon N-RAW clips, and dragging between its windows on two scaled screens. A launcher script starts Resolve with a library loaded into its process
+Nikon N-RAW clips, dragging between its windows on two scaled screens, and the Tangent Ripple as
+a control panel. A launcher script starts Resolve with a library loaded into its process
 (`LD_PRELOAD`); the library changes Resolve in memory only, never its files on disk.
 
 ## Building blocks
@@ -25,7 +26,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/wine_dpi.cpp`, `src/wine_dpi.h` | Wine DPI: sets the DPI of a Windows plug-in's Wine prefix before it loads and tells the loader how far Wine scales it. |
 | `src/wine_reg.cpp`, `src/wine_reg.h` | Wine DPI: runs Wine to read, write and delete the DPI in a prefix's registry (`queryWineDpi`, `writeWineDpi`, `restoreWineDpi`) and starts a small Wine program that fixes the session's base DPI (`fixWineBaseDpi`); knows neither Resolve nor the decision which value a plug-in gets, so `wine-dpi-restore` builds only this file. |
 | `src/wine_restore.h` | Wine DPI: reads the file of previous values, builds the line to add and decides which lines stay after the reset; needs neither Wine nor the rest of the library, so `tests/` can run it. |
-| `src/process.cpp`, `src/process.h` | Which program the library runs in (read once); the program names; two questions: is it `resolve` (AAC, N-RAW, dragging), and does it load plug-ins like Resolve (`resolve`, `VstScanner`, `editor-test`: Wine DPI, number format); also the library's own folder and the one rule for switching a part off with `0`. |
+| `src/process.cpp`, `src/process.h` | Which program the library runs in (read once); the program names; two questions: is it `resolve` (AAC, N-RAW, dragging, Ripple, VRAM reserve), and does it load plug-ins like Resolve (`resolve`, `VstScanner`, `editor-test`: Wine DPI, number format); also the library's own folder and the one rule for switching a part off with `0`. |
 | `src/vst3*.cpp`, `src/vst3*.h` | The VST3 adapter: shows a VST3 plug-in to Resolve as a VST2 plug-in. `vst3.cpp` builds it and runs audio, `vst3_dispatch.cpp` answers Resolve's commands (editor, state, speakers), `vst3_host.cpp` the host objects and event loop a plug-in asks for, `vst3_module.cpp` opens a bundle and lists its classes, `vst3_params.cpp` maps a VST3 parameter to VST2 properties, `vst3_iids.cpp` defines the interface IDs once; `vst3_state.h` packs and reads the saved state (the byte format sits in users' projects; pure, so `tests/` can run it). |
 | `src/aac*`, `src/ffmpeg60.h` | AAC: gives Resolve an AAC and an Opus decoder from a second, small FFmpeg library (`aac.cpp`), leads MP4/MOV tracks (also AC-3, E-AC-3) to it (`aac_mov.cpp`), completes rendered tracks (`aac_render.cpp`), and is itself an encoder plug-in for Resolve's export (`aac_export.cpp`, encoding in `aac_encoder.cpp`, the interface's numbers in `dvcp.h`; its paths and sample conversion are pure, in `aac_export_path.h` and `aac_export_pcm.h`, so `tests/` can run them). The numbers that depend on Resolve's FFmpeg 6.0 are in `ffmpeg60.h`, with the two helpers that read and set fields by them (`field`, `storeExtradata`); only the byte pattern in `sites.cpp` (ALAC, FLAC) and the assembler in `aac_mov.cpp` (also AAC) repeat codec numbers (the AudioSpecificConfig arithmetic is pure, in `aac_config.h`, so `tests/` can run it). |
 | `src/sound_mkv.*`, `src/sound_rule.h` | Second part of the feature above, sound in MKV/WebM: leads further formats to Resolve's FFmpeg decoder class and repairs its AC-3 path. The format table and the packet arithmetic are pure, in `sound_rule.h`, so `tests/` can run them; `aac_mov.cpp` adds the same formats to the codec table and starts this part. |
@@ -37,6 +38,8 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/vram_reserve.cpp`, `src/vram_encoder.*`, `src/vram_ballast.*`, `src/key_service.*`, `src/vram_rule.h`, `src/vram.map` | `libresolve-linux-vst-vram.so`: makes Resolve give back hoarded GPU memory when klecks-key needs room, and keeps a ballast on the card for Resolve's own render encoder (`vram_ballast.*` holds it, `vram_encoder.*` notices when the encoder needs it, `key_service.*` is all of klecks-key: its folder, the reserve file, what it holds on the card, the request to leave it); the rule is pure, in `vram_rule.h`, so `tests/` can run it; `vram.map` lists the functions it replaces. |
 | `src/x11.cpp` | Drops window sizes of 0 that would make a plug-in abort Resolve. |
 | `src/drag.cpp`, `src/drag_pos.h` | Dragging between Resolve's windows on two scaled screens: corrects the mouse position Qt 5.15.2 computes (the arithmetic is pure, in `drag_pos.h`, so `tests/` can run it); a feature of its own. |
+| `src/ripple.cpp`, `src/ripple_panel.*`, `src/ripple_map.h` | Tangent Ripple: `ripple.cpp` finds the device, stands in for Blackmagic's panel service and adds the entry to Resolve's list; `ripple_panel.*` is the loop between device and Resolve; `ripple_map.h` turns a report into packets, pure, so `tests/` can run it. A feature of its own. |
+| `udev/` | The rule that lets the user read the Ripple. |
 | `src/utf8.h` | One character as UTF-8, pure, so `tests/` can run it; used by the loader and the VST3 adapter. |
 | `src/log.cpp`, `src/log.h` | The log: one function that writes a line with time and process; opens the log file when the loader asks, otherwise the caller sets the file. |
 | `src/patch.cpp`, `src/patch.h` | Writes a jump into Resolve's code (with a trampoline to the original where needed), redirects the scanner's functions by name (found through `sites`), replaces a function the main program imports, and reads and inserts into the C++ tables (`std::map`) the scanner and AAC use; no feature. |
@@ -45,7 +48,7 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 | `src/exports.map` | The list of functions the library replaces in Resolve. What is not listed here has no effect. |
 | `src/vst2.h` | The VST2 interface, shared by loader and adapter: structures, command numbers, the adapter's entry points. |
 | `tools/*.cpp` | Programs built from `src/`: `resolve-check` (do the patterns still match?), `vst3-classes` (list the plug-ins of a bundle), `wine-dpi-restore` (set the Wine DPI back from the file of previous values, through `src/wine_reg.cpp`, its log on stderr), `editor-test` (open a plug-in window without Resolve). Also the patch the AAC decoder's FFmpeg is built with. |
-| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, the order of Wine calls in a new session, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, the link folder and the categories the launcher writes, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, the nine values of the call into RED, AAC configuration, the paths and sample conversion of the AAC export, the sound formats of MKV, N-RAW names, the drag position, the saved VST3 state, the message when Qt functions for the editor scale are missing, UTF-8, the rule of the VRAM reserve, the libraries the launcher preloads, the VRAM hook against a fake CUDA library in `tests/vram-hook-test.sh`) and four local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`, and `drag-host.cpp` as a foreign program), plug-ins with `wine-dpi.sh` (`make plugin-test`), the AAC encoder with Resolve's libavutil (`make aac-encoder-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
+| `tests/` | Tests that run without Resolve (`make test`: pattern search, program name, writing a jump, the C++ map, Wine DPI decisions, the order of Wine calls in a new session, editor size arithmetic, the file of previous values, `plugins.conf`, VST3 parameter properties, launcher cleanup, the link folder and the categories the launcher writes, executable scripts, N-RAW decoder on broken input, kept tone curves, the N-RAW hook's fallback rule, the nine values of the call into RED, AAC configuration, the paths and sample conversion of the AAC export, the sound formats of MKV, N-RAW names, the drag position, the Tangent Ripple against a simulated device, the combo boxes of a foreign program with another Qt, the saved VST3 state, the message when Qt functions for the editor scale are missing, UTF-8, the rule of the VRAM reserve, the libraries the launcher preloads, the VRAM hook against a fake CUDA library in `tests/vram-hook-test.sh`) and four local tests: dragging between two screens of an invisible KWin with Resolve's Qt (`make drag-test`, `drag-screens.sh` with `drag-app.cpp`, and `drag-host.cpp` as a foreign program), plug-ins with `wine-dpi.sh` (`make plugin-test`), the AAC encoder with Resolve's libavutil (`make aac-encoder-test`), the N-RAW decoder bit for bit against frames captured from RED (`make nraw-test`, private frames outside the repository). |
 | `install.sh`, `start.sh`, `Makefile` | Install, start from the source folder, build, release tarball (`make dist`). |
 | `third_party/vst3_pluginterfaces` | The VST3 interface headers (submodule), unchanged. |
 | `docs/`, `scripts/`, `tools/structure-check.py` | Landing page and internals; release notes; the structure check (synced copy). |
@@ -72,8 +75,8 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
        shared: sites (find places), writing into Resolve's code,
                log, "which program is this?"                              below all
 
- two more features beside these five: the changes to Resolve's scanner and number format,
- and dragging between screens
+ three more features beside these five: the changes to Resolve's scanner and number format,
+ dragging between screens, and the Tangent Ripple
 
  tools/, tests/ ─► src/        (never the other way round)
  launcher ◄─► library: two agreed formats (VST3 entry folder, Wine DPI file)
@@ -130,5 +133,6 @@ Nikon N-RAW clips, and dragging between its windows on two scaled screens. A lau
 ## Known deviations
 
 - No automatic tests for loading plug-ins, the editor size (beyond its arithmetic), the VST3
-  adapter (beyond its saved state format), the AAC hooks and the N-RAW hook (beyond its fallback
-  rule and the call into RED); only the plug-in test checks the Wine DPI with real plug-ins.
+  adapter (beyond its saved state format), the AAC hooks, the N-RAW hook (beyond its fallback
+  rule and the call into RED), and the Ripple's entry in Resolve's list and its stand-in for
+  Blackmagic's service (beyond the mapping and the loop between device and Resolve); only the plug-in test checks the Wine DPI with real plug-ins.

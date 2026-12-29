@@ -10,6 +10,7 @@ Do not edit this copy; change the source and sync.
 
     pipx run tools/structure-check.py            check, exit 1 on a violation
     pipx run tools/structure-check.py --update   rewrite structure.baseline from the code
+    pipx run tools/structure-check.py a.py       check only this file, also before `git add`
 
 What is over a limit today is listed in `structure.baseline` with its value. Such an
 entry may stay as it is or shrink, never grow; code outside the list has to keep the
@@ -92,8 +93,17 @@ def repo_root():
 
 
 def tracked_files(root):
+    return listed_files(root, [])
+
+
+def new_or_tracked(files):
+    """The given files as paths below the root, without those Git ignores."""
+    return listed_files(Path.cwd(), ["--full-name", "--cached", "--others", "--exclude-standard", "--", *files])
+
+
+def listed_files(folder, options):
     out = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True
+        ["git", "ls-files", "-z", *options], cwd=folder, capture_output=True, text=True, check=True
     )
 
     return [p for p in out.stdout.split("\0") if p]
@@ -496,12 +506,13 @@ def shrinkable(over, allowed):
     return count
 
 
-def run(mode):
+def run(mode, files):
     root = repo_root()
     file = root / BASELINE_NAME
     excludes, allowed = read_baseline(file)
 
-    paths = [p for p in tracked_files(root) if is_measured(root, p, excludes) and (root / p).is_file()]
+    candidates = new_or_tracked(files) if files else tracked_files(root)
+    paths = [p for p in candidates if is_measured(root, p, excludes) and (root / p).is_file()]
     over = measure(root, paths)
 
     if mode is Mode.UPDATE:
@@ -514,7 +525,8 @@ def run(mode):
     for message in failed:
         print(message)
 
-    stale = shrinkable(over, allowed)
+    # Of a single file the rest of the baseline is not measured.
+    stale = 0 if files else shrinkable(over, allowed)
 
     if stale:
         print(f"structure-check: {stale} baseline values can shrink (--update)")
@@ -528,7 +540,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--update", action="store_const", const=Mode.UPDATE, default=Mode.CHECK, dest="mode")
 
-    sys.exit(run(parser.parse_args().mode))
+    parser.add_argument("files", nargs="*", help="check only these files")
+    args = parser.parse_args()
+
+    if args.files and args.mode is Mode.UPDATE:
+        parser.error("--update writes the whole baseline, it takes no files")
+
+    sys.exit(run(args.mode, args.files))
 
 
 if __name__ == "__main__":

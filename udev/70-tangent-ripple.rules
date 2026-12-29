@@ -1,0 +1,2 @@
+# Tangent Ripple: hidraw access for the user at the local seat (must sort before 73-seat-late.rules)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="fa0f", TAG+="uaccess"

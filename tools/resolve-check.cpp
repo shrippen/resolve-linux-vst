@@ -222,6 +222,12 @@ int main(int argc, char **argv)
     checkSymbols(dir + "/libs/libQt5Widgets.so.5", true, kQtWidgetsSymbols,
                  sizeof kQtWidgetsSymbols / sizeof *kQtWidgetsSymbols);
 
+    // Panel-Dienst und Auswahlliste (ripple.cpp): Resolve ruft beide über die PLT.
+    for (const char *name : {kSymRunPanel, kSymStopPanel}) {
+        report(resolve.importSlot(name) != 0, "%s/bin/resolve imports %s (Tangent Ripple)", dir.c_str(), name);
+    }
+    report(resolve.imports(kSymInsertItem, "Qt_5"), "%s/bin/resolve imports %s (Tangent Ripple)", dir.c_str(), kSymInsertItem);
+
     checkResolve(dir + "/bin/resolve");
     checkNraw(dir + "/libs/REDR3D-x64.so");
 
