@@ -127,7 +127,7 @@ void testStore()
 {
     uint8_t object[0x70] = {};
     const uint8_t data[] = {0x12, 0x10, 0x56};
-    expect(storeExtradata(object, kContextExtradata, kContextExtradataSize, testMallocz, data, sizeof data), "Ablegen");
+    expect(storeExtradata(object, kContextExtradata, kContextExtradataSize, data, sizeof data, testMallocz), "Ablegen");
     const auto *copy = field<const uint8_t *>(object, kContextExtradata);
     expect(copy && memcmp(copy, data, sizeof data) == 0, "Kopie gleich");
     expect(field<int>(object, kContextExtradataSize) == int(sizeof data), "Länge gesetzt");
@@ -135,7 +135,7 @@ void testStore()
     free(const_cast<uint8_t *>(copy));
 
     uint8_t empty[0x70] = {};
-    expect(!storeExtradata(empty, kContextExtradata, kContextExtradataSize, nullptr, data, sizeof data), "ohne Speicher false");
+    expect(!storeExtradata(empty, kContextExtradata, kContextExtradataSize, data, sizeof data, nullptr), "ohne Speicher false");
     expect(field<void *>(empty, kContextExtradata) == nullptr && field<int>(empty, kContextExtradataSize) == 0,
            "ohne Speicher unberührt");
 }

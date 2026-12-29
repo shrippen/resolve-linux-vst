@@ -9,30 +9,24 @@
 // Das xcb-Plugin ruft eventFilter über die PLT, das Symbol hier gewinnt. Es verschiebt die
 // Position so, dass Qts Rechnung das Pixel unter der Maus trifft, und ruft dann Qt.
 //
-// Ohne Qt-Header: feste Stellen in QMouseEvent (öffentlich, in Qt 5 unveränderlich) und in
-// QBasicDrag (privat, darum nur mit genau der geprüften Qt-Version).
-
-#include <dlfcn.h>
+// Die festen Stellen in Qts Daten stehen in qt5.h; die in QBasicDrag ist privat, darum nur mit
+// genau der geprüften Qt-Version.
 
 #include <cstdint>
 #include <cstring>
 
 #include "drag_pos.h"
 #include "log.h"
+#include "patch.h"
 #include "process.h"
+#include "qt5.h"
 #include "sites.h"
 
 #define EXPORT __attribute__((visibility("default"), used))
 
 namespace {
 
-constexpr uint16_t kMouseMove = 5; // QEvent::MouseMove
-constexpr size_t kEventType = 16;  // QEvent::t
-constexpr size_t kScreenPos = 64;  // QMouseEvent::s, globale Position als zwei double
-constexpr size_t kIconWindow = 88; // QBasicDrag::m_drag_icon_window, gelesen in moveShapedPixmapWindow
-
 struct QtApi {
-    const char *(*version)();
     void *(*screenAt)(const QtPoint &);
     QtScale (*screenScale)(const void *screen, QtPoint *);
     QtScale (*windowScale)(const void *window, QtPoint *);
@@ -47,14 +41,13 @@ const QtApi *loadQt()
         return nullptr;
     }
 
-    if (!findQt(qt.version, kQtVersionFn) || !findQt(qt.screenAt, kQtScreenAt)
-        || !findQt(qt.screenScale, kQtScreenScale) || !findQt(qt.windowScale, kQtWindowScale)) {
+    if (!findQt(qt.screenAt, kQtScreenAt) || !findQt(qt.screenScale, kQtScreenScale) || !findQt(qt.windowScale, kQtWindowScale)) {
         logMessage("Ziehen: Qt-Funktionen fehlen, keine Korrektur");
         return nullptr;
     }
 
-    if (strcmp(qt.version(), kQtVersion) != 0) {
-        logMessage("Ziehen: Qt %s statt %s, keine Korrektur", qt.version(), kQtVersion);
+    if (strcmp(qtVersion(), kQtVersion) != 0) {
+        logMessage("Ziehen: Qt %s statt %s, keine Korrektur", qtVersion(), kQtVersion);
         return nullptr;
     }
     logMessage("Ziehen: Position zwischen Bildschirmen wird korrigiert");
@@ -66,12 +59,12 @@ const QtApi *loadQt()
 void fixPosition(const QtApi &qt, const void *drag, void *event)
 {
     const void *icon;
-    memcpy(&icon, static_cast<const char *>(drag) + kIconWindow, sizeof icon);
+    memcpy(&icon, static_cast<const char *>(drag) + kQtIconWindow, sizeof icon);
     if (!icon) {
         return;
     }
 
-    char *field = static_cast<char *>(event) + kScreenPos;
+    char *field = static_cast<char *>(event) + kQtScreenPos;
     double pos[2];
     memcpy(pos, field, sizeof pos);
     const QtPoint mouse{int(lround(pos[0])), int(lround(pos[1]))};
@@ -86,17 +79,10 @@ void fixPosition(const QtApi &qt, const void *drag, void *event)
     memcpy(field, pos, sizeof pos);
 }
 
-// Qts eigene Funktion. Resolve lädt Qt global, dort findet RTLD_NEXT sie. Programme, die das
-// Preload erben und Qt erst mit dlopen laden (Python mit PyQt5), haben es nicht global: dann die
-// schon geladene Bibliothek.
+// Qts eigene Funktion.
 void *original()
 {
-    if (void *f = dlsym(RTLD_NEXT, kSymDragFilter)) {
-        return f;
-    }
-
-    void *gui = dlopen("libQt5Gui.so.5", RTLD_LAZY | RTLD_NOLOAD);
-    void *f = gui ? dlsym(gui, kSymDragFilter) : nullptr;
+    void *f = originalOf(kSymDragFilter, "libQt5Gui.so.5");
     if (!f) {
         logMessage("Ziehen: Qts eigene Funktion fehlt, Ziehen geht hier nicht");
     }
@@ -106,8 +92,8 @@ void *original()
 bool isMouseMove(const void *event)
 {
     uint16_t type;
-    memcpy(&type, static_cast<const char *>(event) + kEventType, sizeof type);
-    return type == kMouseMove;
+    memcpy(&type, static_cast<const char *>(event) + kQtEventType, sizeof type);
+    return type == kQtMouseMove;
 }
 
 } // namespace

@@ -4,6 +4,8 @@
 // (findAacSites), das resolve-check prüft, und mit AAC im Assembler in aac_mov.cpp.
 #pragma once
 
+#include <dlfcn.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -78,11 +80,19 @@ T &field(void *base, size_t offset)
     return *reinterpret_cast<T *>(static_cast<uint8_t *>(base) + offset);
 }
 
+// FFmpegs genullter Speicher; nullptr, wenn das Programm FFmpeg nicht geladen hat.
+using Mallocz = void *(*)(size_t);
+inline Mallocz ffmpegMallocz()
+{
+    static const auto mallocz = reinterpret_cast<Mallocz>(dlsym(RTLD_DEFAULT, "av_mallocz"));
+    return mallocz;
+}
+
 // Legt die Spurbeschreibung (extradata) in `object` ab: Kopie in FFmpeg-Speicher (`mallocz`, mit
 // Auffüllung), Zeiger und Länge an den Offsets. Der Speicher gehört danach der Struktur.
 // Ohne Speicher bleibt `object` unberührt, Ergebnis false.
-inline bool storeExtradata(void *object, size_t dataAt, size_t sizeAt, void *(*mallocz)(size_t),
-                           const uint8_t *data, size_t size)
+inline bool storeExtradata(void *object, size_t dataAt, size_t sizeAt, const uint8_t *data, size_t size,
+                           Mallocz mallocz = ffmpegMallocz())
 {
     void *copy = mallocz ? mallocz(size + kInputPadding) : nullptr;
     if (!copy) {

@@ -135,10 +135,6 @@ resolveVstAc3Entry:
 
 namespace {
 
-struct ByteVector { // libc++ std::vector<uint8_t>
-    uint8_t *begin, *end, *capacity;
-};
-
 std::string hex(const uint8_t *p, size_t n)
 {
     std::string s;
@@ -180,7 +176,7 @@ void patchResolve()
     uint32_t keys[8];
     int values[8];
     const int n = mapCollect(map, keys, values, 8);
-    const uint32_t wantKeys[] = {0x2e6d7033, 0x61632d33, 0x616c6163, 0x666c6163}; // .mp3 ac-3 alac flac
+    const uint32_t wantKeys[] = {kFourccMp3, kFourccAc3, kFourccAlac, kFourccFlac};
     const int wantValues[] = {kCodecMp3, kCodecAc3, kCodecAlac, kCodecFlac};
     if (n != 4 || map->size != 4 || !map->begin || memcmp(keys, wantKeys, sizeof wantKeys) != 0
         || memcmp(values, wantValues, sizeof wantValues) != 0 || map->begin->key != wantKeys[0]) {
@@ -262,9 +258,7 @@ void resolveVstAacPrepare(void *decoder, void *context, int codec)
         }
     }
     if (found) {
-        using Alloc = void *(*)(size_t);
-        static auto avMallocz = reinterpret_cast<Alloc>(dlsym(RTLD_DEFAULT, "av_mallocz"));
-        storeExtradata(context, kContextExtradata, kContextExtradataSize, avMallocz, asc, ascLen);
+        storeExtradata(context, kContextExtradata, kContextExtradataSize, asc, ascLen);
         std::call_once(logged, [&] {
             logMessage("AAC: Zusatzdaten %s (Spurdaten %s, Objekttyp %#x)", hex(asc, ascLen).c_str(),
                        hex(data.begin, n).c_str(), objectType);

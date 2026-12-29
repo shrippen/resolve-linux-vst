@@ -1,5 +1,6 @@
 #include "patch.h"
 
+#include <dlfcn.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -283,4 +284,13 @@ bool replaceImport(const char *name, void *replacement)
     }
     *reinterpret_cast<void **>(slot) = replacement;
     return true;
+}
+
+void *originalOf(const char *name, const char *library)
+{
+    if (void *f = dlsym(RTLD_NEXT, name)) {
+        return f;
+    }
+    void *loaded = dlopen(library, RTLD_LAZY | RTLD_NOLOAD);
+    return loaded ? dlsym(loaded, name) : nullptr;
 }

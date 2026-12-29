@@ -59,6 +59,17 @@ void redirectFunctions(const ElfFile &elf, const char *exe, const Redirect *list
 // Seine Aufrufe landen bei `replacement`. false, wenn es sie nicht einbindet.
 bool replaceImport(const char *name, void *replacement);
 
+// Das Original einer Funktion, die die Bibliothek durch ihr Symbol ersetzt; nullptr, wenn es fehlt.
+// Resolve lädt seine Bibliotheken global, dort findet RTLD_NEXT es. Programme, die das Preload erben
+// und `library` erst mit dlopen laden (Python mit PyQt5), haben es nicht global: dann die schon
+// geladene Bibliothek.
+void *originalOf(const char *name, const char *library);
+
+// libc++ std::vector<uint8_t>.
+struct ByteVector {
+    uint8_t *begin, *end, *capacity;
+};
+
 // libc++ __tree_node<pair<const K, int>> und std::map: begin, end_node (nur left = Wurzel),
 // size. K ist uint32_t (AAC) oder int (Kategorien des Laders); beide 4 Byte, gleiche Bits. Der Schlüssel liegt ab 0x1c, der Wert ab 0x20; stimmt das nicht mehr,
 // bricht der Bau ab.

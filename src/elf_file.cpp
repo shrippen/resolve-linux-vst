@@ -101,22 +101,68 @@ bool ElfFile::isExecutable() const
     return base_ && reinterpret_cast<const Elf64_Ehdr *>(base_)->e_type == ET_EXEC;
 }
 
+namespace {
+
+// Die Abschnitte einer Datei; leer, wenn die Tabelle nicht ganz in der Datei liegt.
+struct Sections {
+    const Elf64_Shdr *table = nullptr;
+    int count = 0;
+
+    const Elf64_Shdr *find(uint32_t type) const
+    {
+        for (int i = 0; i < count; ++i) {
+            if (table[i].sh_type == type) {
+                return &table[i];
+            }
+        }
+        return nullptr;
+    }
+};
+
+Sections readSections(const uint8_t *base, size_t size)
+{
+    if (!base) {
+        return {};
+    }
+    auto *eh = reinterpret_cast<const Elf64_Ehdr *>(base);
+    if (eh->e_shoff + eh->e_shnum * sizeof(Elf64_Shdr) > size) {
+        return {};
+    }
+    return {reinterpret_cast<const Elf64_Shdr *>(base + eh->e_shoff), eh->e_shnum};
+}
+
+// Name zum Versionsindex aus .gnu.version_r (Verneed mit Vernaux-Einträgen); nullptr, wenn er fehlt.
+const char *versionName(const uint8_t *base, const Elf64_Shdr &verneed, const char *strs, Elf64_Half index)
+{
+    auto *entry = base + verneed.sh_offset;
+    for (unsigned k = 0; k < verneed.sh_info; ++k) {
+        auto *need = reinterpret_cast<const Elf64_Verneed *>(entry);
+        auto *aux = entry + need->vn_aux;
+        for (unsigned a = 0; a < need->vn_cnt; ++a) {
+            auto *version = reinterpret_cast<const Elf64_Vernaux *>(aux);
+            if (version->vna_other == index) {
+                return strs + version->vna_name;
+            }
+            aux += version->vna_next;
+        }
+        entry += need->vn_next;
+    }
+    return nullptr;
+}
+
+} // namespace
+
 uintptr_t ElfFile::symbol(const char *name, bool dynamic) const
 {
-    if (!base_)
-        return 0;
-    auto *eh = reinterpret_cast<const Elf64_Ehdr *>(base_);
-    if (eh->e_shoff + eh->e_shnum * sizeof(Elf64_Shdr) > size_)
-        return 0;
-    auto *sh = reinterpret_cast<const Elf64_Shdr *>(base_ + eh->e_shoff);
+    const auto [sh, count] = readSections(base_, size_);
     const uint32_t type = dynamic ? SHT_DYNSYM : SHT_SYMTAB;
-    for (int i = 0; i < eh->e_shnum; ++i) {
-        if (sh[i].sh_type != type || sh[i].sh_link >= eh->e_shnum)
+    for (int i = 0; i < count; ++i) {
+        if (sh[i].sh_type != type || sh[i].sh_link >= unsigned(count))
             continue;
         auto *syms = reinterpret_cast<const Elf64_Sym *>(base_ + sh[i].sh_offset);
         auto *strs = reinterpret_cast<const char *>(base_ + sh[sh[i].sh_link].sh_offset);
-        const size_t count = sh[i].sh_size / sizeof(Elf64_Sym);
-        for (size_t j = 0; j < count; ++j) {
+        const size_t symbols = sh[i].sh_size / sizeof(Elf64_Sym);
+        for (size_t j = 0; j < symbols; ++j) {
             const int t = ELF64_ST_TYPE(syms[j].st_info);
             if ((t == STT_FUNC || t == STT_OBJECT) && syms[j].st_value && strcmp(strs + syms[j].st_name, name) == 0)
                 return syms[j].st_value;
@@ -132,62 +178,32 @@ bool ElfFile::contains(const char *text) const
 
 bool ElfFile::imports(const char *name, const char *version) const
 {
-    if (!base_)
+    const Sections sections = readSections(base_, size_);
+    const Elf64_Shdr *dynsym = sections.find(SHT_DYNSYM);
+    const Elf64_Shdr *versym = sections.find(SHT_GNU_versym);
+    const Elf64_Shdr *verneed = sections.find(SHT_GNU_verneed);
+    if (!dynsym || !versym || !verneed || dynsym->sh_link >= unsigned(sections.count)) {
         return false;
-    auto *eh = reinterpret_cast<const Elf64_Ehdr *>(base_);
-    if (eh->e_shoff + eh->e_shnum * sizeof(Elf64_Shdr) > size_)
-        return false;
-    auto *sh = reinterpret_cast<const Elf64_Shdr *>(base_ + eh->e_shoff);
-    const Elf64_Shdr *dynsym = nullptr, *versym = nullptr, *verneed = nullptr;
-    for (int i = 0; i < eh->e_shnum; ++i) {
-        if (sh[i].sh_type == SHT_DYNSYM)
-            dynsym = &sh[i];
-        else if (sh[i].sh_type == SHT_GNU_versym)
-            versym = &sh[i];
-        else if (sh[i].sh_type == SHT_GNU_verneed)
-            verneed = &sh[i];
     }
-    if (!dynsym || !versym || !verneed || dynsym->sh_link >= eh->e_shnum)
-        return false;
+
     auto *syms = reinterpret_cast<const Elf64_Sym *>(base_ + dynsym->sh_offset);
-    auto *strs = reinterpret_cast<const char *>(base_ + sh[dynsym->sh_link].sh_offset);
+    auto *strs = reinterpret_cast<const char *>(base_ + sections.table[dynsym->sh_link].sh_offset);
     auto *versions = reinterpret_cast<const Elf64_Half *>(base_ + versym->sh_offset);
-    const size_t count = dynsym->sh_size / sizeof(Elf64_Sym);
-    for (size_t j = 0; j < count; ++j) {
-        if (syms[j].st_shndx != SHN_UNDEF || strcmp(strs + syms[j].st_name, name) != 0)
+    for (size_t j = 0; j < dynsym->sh_size / sizeof(Elf64_Sym); ++j) {
+        if (syms[j].st_shndx != SHN_UNDEF || strcmp(strs + syms[j].st_name, name) != 0) {
             continue;
-        // Versionsindex → Name über .gnu.version_r (Verneed mit Vernaux-Einträgen).
-        const Elf64_Half index = versions[j] & 0x7fff;
-        auto *vn = base_ + verneed->sh_offset;
-        for (unsigned k = 0; k < verneed->sh_info; ++k) {
-            auto *need = reinterpret_cast<const Elf64_Verneed *>(vn);
-            auto *aux = vn + need->vn_aux;
-            for (unsigned a = 0; a < need->vn_cnt; ++a) {
-                auto *vna = reinterpret_cast<const Elf64_Vernaux *>(aux);
-                if (vna->vna_other == index)
-                    return strcmp(strs + vna->vna_name, version) == 0;
-                aux += vna->vna_next;
-            }
-            vn += need->vn_next;
         }
-        return false;
+        const char *found = versionName(base_, *verneed, strs, versions[j] & 0x7fff);
+        return found && strcmp(found, version) == 0;
     }
     return false;
 }
 
 uintptr_t ElfFile::importSlot(const char *name) const
 {
-    if (!base_) {
-        return 0;
-    }
-    auto *eh = reinterpret_cast<const Elf64_Ehdr *>(base_);
-    if (eh->e_shoff + eh->e_shnum * sizeof(Elf64_Shdr) > size_) {
-        return 0;
-    }
-
-    auto *sh = reinterpret_cast<const Elf64_Shdr *>(base_ + eh->e_shoff);
-    for (int i = 0; i < eh->e_shnum; ++i) {
-        if (sh[i].sh_type != SHT_RELA || sh[i].sh_link >= eh->e_shnum || sh[sh[i].sh_link].sh_type != SHT_DYNSYM) {
+    const auto [sh, count] = readSections(base_, size_);
+    for (int i = 0; i < count; ++i) {
+        if (sh[i].sh_type != SHT_RELA || sh[i].sh_link >= unsigned(count) || sh[sh[i].sh_link].sh_type != SHT_DYNSYM) {
             continue;
         }
         const Elf64_Shdr &dynsym = sh[sh[i].sh_link];

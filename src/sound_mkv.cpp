@@ -152,10 +152,6 @@ struct String {
     }
 };
 
-struct ByteVector {
-    uint8_t *begin, *end, *capacity;
-};
-
 // Spur der Datei (Matroska-Leser).
 struct Track {
     uint8_t unknown0[0x78];
@@ -277,7 +273,6 @@ struct Ffmpeg {
     int (*receive)(void *, void *);
     void *(*allocFrame)();
     void (*freeFrame)(void **);
-    void *(*mallocz)(size_t);
     void (*flush)(void *);
     bool complete = true;
 
@@ -294,7 +289,6 @@ struct Ffmpeg {
         load("avcodec_receive_frame", &receive);
         load("av_frame_alloc", &allocFrame);
         load("av_frame_free", &freeFrame);
-        load("av_mallocz", &mallocz);
         load("avcodec_flush_buffers", &flush);
     }
 
@@ -338,7 +332,7 @@ struct Probe {
             const size_t size = extradataSize(format.codec, data.end - data.begin);
             std::vector<uint8_t> extra(size);
             writeExtradata(format.codec, data.begin, data.end - data.begin, extra.data());
-            if (!storeExtradata(context, kContextExtradata, kContextExtradataSize, ff.mallocz, extra.data(), size)) {
+            if (!storeExtradata(context, kContextExtradata, kContextExtradataSize, extra.data(), size)) {
                 return false;
             }
         }

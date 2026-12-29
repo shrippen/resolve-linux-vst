@@ -10,26 +10,16 @@
 // Ohne X11-Header (der Lader linkt nicht gegen libX11): Display und Window als void * und
 // unsigned long, wie in Xlib.h.
 
-#include <dlfcn.h>
-
 #include <atomic>
 
 #include "log.h"
+#include "patch.h"
 
 #define EXPORT extern "C" __attribute__((visibility("default"), used))
 
 namespace {
 
-// Resolve lädt libX11 global, dort findet RTLD_NEXT sie. Sonst (Testprogramme, Plugins mit
-// eigener libX11) die schon geladene Bibliothek.
-template <typename F>
-F real(const char *name)
-{
-    if (void *f = dlsym(RTLD_NEXT, name))
-        return reinterpret_cast<F>(f);
-    void *lib = dlopen("libX11.so.6", RTLD_LAZY | RTLD_NOLOAD);
-    return lib ? reinterpret_cast<F>(dlsym(lib, name)) : nullptr;
-}
+constexpr const char *kX11 = "libX11.so.6";
 
 void logOnce(const char *what, unsigned long window)
 {
@@ -46,7 +36,7 @@ EXPORT int XResizeWindow(void *display, unsigned long window, unsigned width, un
         logOnce("XResizeWindow", window);
         return 1;
     }
-    static auto f = real<int (*)(void *, unsigned long, unsigned, unsigned)>("XResizeWindow");
+    static auto f = reinterpret_cast<int (*)(void *, unsigned long, unsigned, unsigned)>(originalOf("XResizeWindow", kX11));
     return f ? f(display, window, width, height) : 0;
 }
 
@@ -56,6 +46,7 @@ EXPORT int XMoveResizeWindow(void *display, unsigned long window, int x, int y, 
         logOnce("XMoveResizeWindow", window);
         return 1;
     }
-    static auto f = real<int (*)(void *, unsigned long, int, int, unsigned, unsigned)>("XMoveResizeWindow");
+    static auto f = reinterpret_cast<int (*)(void *, unsigned long, int, int, unsigned, unsigned)>(
+        originalOf("XMoveResizeWindow", kX11));
     return f ? f(display, window, x, y, width, height) : 0;
 }
